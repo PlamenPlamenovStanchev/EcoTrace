@@ -2,15 +2,15 @@
 
 ## Decision status and verification date
 
-This is a planning document, not an installation record. Version information was checked on 30 November 2026. No dependency, service, setting, migration, or cloud resource was created by ET-D01-T02.
+This document records planning decisions and Day 02 environment evidence. Future dependency introductions still require their own compatibility checks.
 
 ## Bootstrap implementation evidence
 
-Static review on 1 December 2026 confirms the owner-authored Day 01 bootstrap: `apps.core`, split settings, development `.env` loading, testing isolation, production environment validation, root dependency manifests/locks, `.python-version`, and static/template/media directories are present. This is static implementation evidence only; the owner must still record runtime `pip check` and Django system-check results after the current changes.
+Static review on 1 December 2026 confirms the Day 01 bootstrap and Day 02 foundation: seven registered applications, a custom user, six initial migrations, pytest configuration, and isolated test settings. No CI workflow, external service, or deployment was created.
 
 ## Owner-session verification update
 
-The owner verified in PyCharm Terminal that `main` is the initial branch, the staging area is clean, `.idea/` is ignored while IDE files remain on disk, and the virtual environment works with Python 3.13.17, Django 6.1.3, pip 26.0.1, clean `pip check`, and clean `manage.py check`. Docker Desktop 4.34.2, Engine 27.2.0, Compose 2.29.2 and the Linux Docker context are operational; WSL2 `docker-desktop` is running and no containers are active. No migrations, local database file, or initial commit exists.
+The owner verified in PyCharm Terminal that the virtual environment works with Python 3.13.17, Django 6.1.3, pytest 9.2.0, pytest-django 4.14.0, clean dependency/system checks, six local SQLite migrations, idempotent role provisioning, and 72 passing isolated tests. The initial commit is `1add3fa58949f4a6a72008f03bef49ad16880abd`; local database artifacts remain ignored.
 
 The earlier Git-index, interpreter, Docker-config and WSL access failures are sandbox observations, not current owner-environment blockers. They remain relevant only to what the sandbox can independently verify.
 
@@ -28,7 +28,7 @@ The earlier Git-index, interpreter, Docker-config and WSL access failures are sa
 | Git | `git version 2.43.0.windows.1` | Verified |
 | Docker | Docker 27.2.0 and Compose 2.29.2 are installed; sandbox cannot read the user Docker config | Installed; sandbox-limited |
 | WSL | `wsl --status` and distribution listing return `E_ACCESSDENIED` | Sandbox access denied; WSL presence is unverified |
-| Database baseline | No migration files beyond `core/migrations/__init__.py`; no `db.sqlite3` | Verified |
+| Database baseline | Six project initial migrations; owner confirms they applied successfully to authorized local SQLite | PostgreSQL physical verification remains later work |
 
 The generated settings file identifies Django 6.1.3, and owner-session verification confirms that Django 6.1.3 is executable in the project virtual environment. The earlier sandbox execution failure remains historical only.
 
@@ -65,8 +65,8 @@ The generated settings file identifies Django 6.1.3, and owner-session verificat
 | drf-spectacular | OpenAPI schema | UNVERIFIED | Current final release, exact-pinned | API schema milestone | Explicit serializers/permissions remain authoritative |
 | Gunicorn | Linux production WSGI server | UNVERIFIED | Current final release, exact-pinned | Deployment milestone | Unix-only; not a Windows development server |
 | WhiteNoise | Static-file serving | UNVERIFIED | Current final release, exact-pinned | Deployment/static milestone | Appropriate for same-origin Heroku static assets |
-| pytest | Test runner | 9.2.0 | `~=9.2.0` after plugin compatibility test | Testing baseline | Dev-only |
-| pytest-django | Django integration | UNVERIFIED; metadata supports Python >=3.10 and Django 5.2/6.0 | Current final release, exact-pinned | Testing baseline | Verify support for selected Django patch before lock |
+| pytest | Test runner | 9.2.0 | Locked in `requirements-dev.txt` | Day 02 | Dev-only; owner-confirmed installed |
+| pytest-django | Django integration | 4.14.0 | Locked in `requirements-dev.txt` | Day 02 | Dev-only; selects explicit testing settings |
 | pytest-cov | Coverage | 7.1.0 | `~=7.1.0` | Testing baseline | Requires compatible coverage dependency |
 | Ruff | Lint/format | UNVERIFIED exact | Current final release, exact-pinned | Quality milestone | Dev-only; configure deliberately |
 | Bandit | Python security linter | UNVERIFIED | Current final release, exact-pinned | CI security milestone | Finding triage must be documented, not suppressed wholesale |
@@ -129,7 +129,7 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Before the first migration, define and configure the Custom User model and `AUTH_USER_MODEL`. After migrations begin, changing the user model is expensive and error-prone. Replace the generated hardcoded development `SECRET_KEY` through an owner-authorized settings change before the first public commit. Local development must work with local storage and no cloud credentials; production must require environment-based secrets, secure flags and valid hosts, while tests use isolated database/media settings. Google OAuth and OpenRouter are optional and must fail closed when unset.
+The custom User model and `AUTH_USER_MODEL` were configured before the six initial migrations. The generated hardcoded development `SECRET_KEY` has been replaced with environment-based configuration. Local development works with local SQLite and no cloud credentials; tests use isolated in-memory SQLite, locmem mail/cache, and temporary media. Google OAuth and OpenRouter remain optional and fail closed when unset.
 
 ## Official references
 
@@ -148,5 +148,5 @@ Before the first migration, define and configure the Custom User model and `AUTH
 
 1. The sandbox previously could not write Git’s index, execute the inherited base Python, read the user Docker configuration, or query WSL. Owner-session verification has resolved these as project-environment concerns.
 2. Recheck final stable Django/DRF releases and compatibility immediately before approved dependency installation; do not prematurely pin unverified packages.
-3. Verify pytest-django compatibility with Django 6.1 before adoption.
-4. Preserve the AI boundary: without specific written instructor authorization, the agent may not generate application code, tests, settings, scripts or migrations.
+3. pytest-django 4.14.0 was resolved, installed, and owner-tested with Django 6.1.3.
+4. Follow the canonical AI-authoring policy in `AGENTS.md`; the official assessment restriction remains authoritative and the recorded owner-confirmed instructor clarification applies only within its stated scope.

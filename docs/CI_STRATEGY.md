@@ -1,5 +1,9 @@
 # EcoTrace CI Strategy
 
+## Workflow authority
+
+`AGENTS.md` is the canonical source for agent operating modes, AI-authoring policy, verification, and owner acceptance. This CI strategy does not alter official assessment requirements or create an independent authorization rule. AI-assisted engineering workflow is separate from the optional OpenRouter product integration.
+
 ## Status
 
 No workflow file exists or is created by this task. The planned future location is `.github/workflows/ci.yml`.
@@ -12,7 +16,7 @@ Use `push`, `pull_request`, and `workflow_dispatch`. CI uses locked dependencies
 
 | Phase | Real checks introduced only when available |
 |---|---|
-| Bootstrap backend | Checkout; supported Python; install locked requirements; dependency integrity; `manage.py check`; migration-consistency check only after migrations; tests only when tests exist |
+| Domain foundation | Checkout; Python 3.13; install locked requirements; `pip check`; Django checks; migration-drift check; isolated pytest using `config.settings.testing` |
 | Backend extension | PostgreSQL service; Redis service when task code needs it; Ruff; pytest/coverage; Bandit; pip-audit |
 | Frontend | Supported Node; `npm ci`; ESLint; TypeScript; Vitest; Vite production build |
 | E2E | Playwright browser install; isolated app/services; critical journeys; upload reports/screenshots/traces only on failure |

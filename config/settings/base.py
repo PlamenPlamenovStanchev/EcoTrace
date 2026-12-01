@@ -26,7 +26,15 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'apps.core.apps.CoreConfig',
+    'apps.accounts.apps.AccountsConfig',
+    'apps.observations.apps.ObservationsConfig',
+    'apps.media_assets.apps.MediaAssetsConfig',
+    'apps.verification.apps.VerificationConfig',
+    'apps.engagement.apps.EngagementConfig',
+    'apps.notifications.apps.NotificationsConfig',
 ]
+
+AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

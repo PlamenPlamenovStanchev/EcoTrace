@@ -2,7 +2,7 @@
 
 ## Status and authorization boundary
 
-This checklist began as an owner-side implementation plan. Static review at ET-D01-T05 confirms the listed Day 01 bootstrap changes are now present. Agent generation or modification of executable files remains subject to the authorization rules in `AGENTS.md`.
+This checklist began as an owner-side implementation plan. Day 01 bootstrap work and the Day 02 data/authorization foundation are now present. `AGENTS.md` governs current task modes and authorization.
 
 ## Current baseline verified by inspection
 
@@ -10,7 +10,8 @@ This checklist began as an owner-side implementation plan. Static review at ET-D
 - The single `config/settings.py` and root `core/` are absent. `apps/core` is registered through `CoreConfig.name = "apps.core"`; it has no domain model and only `migrations/__init__.py`.
 - `base.py` derives repository-root `BASE_DIR`; development, testing and production settings exist with separate responsibilities.
 - Root `.gitignore`, `.env.example`, dependency manifests/locks, `.python-version`, static source directories, templates and media exist.
-- Local exclusions ignore `AGENTS.md`, `.local/`, `.idea/`, `.venv/` and `.env`; none is staged or tracked.
+- The six initial migrations, custom User, seven applications, eleven domain models, pytest configuration, and `bootstrap_roles` command exist; the owner confirms local SQLite migrations and 72 isolated tests pass.
+- `.gitignore` excludes local environment files, SQLite data, caches, media, IDE configuration, virtual environments, backups, and private keys while retaining examples, migrations, locks, and source.
 
 ## Required owner-authored bootstrap file inventory
 
@@ -29,7 +30,9 @@ This checklist began as an owner-side implementation plan. Static review at ET-D
 | `.gitignore` | Permanent repository tracking policy | Sources/migrations/locks/examples stay trackable |
 | `requirements*.in/txt`, `.python-version`, `pyproject.toml` | Reproducible bootstrap dependencies/tool configuration | Root production lock remains Heroku-compatible |
 
-## Ordered owner-side implementation checklist
+## Historical Day 01 implementation checklist
+
+The following records the completed Day 01 sequence. It is retained as historical context, not as a current instruction to recreate or move existing files.
 
 1. Confirm the working tree and index are clean enough for the intended owner-authored bootstrap; do not stage local materials.
 2. Verify `core/migrations/` still contains only `__init__.py`. If it does not, stop and plan relocation/migration dependencies before moving the app.
@@ -38,7 +41,7 @@ This checklist began as an owner-side implementation plan. Static review at ET-D
 5. Replace single-file settings with the approved settings package. For files inside `config/settings/`, calculate the project root by ascending three levels from `base.py`; verify the resulting root contains `manage.py`.
 6. Set the documented default local entry point to `config.settings.development` in `manage.py`, WSGI and ASGI. Do not let production be an implicit default.
 7. Add environment parsing only after resolving/installing the approved `django-environ` version. Keep development usable with placeholder/default local values only; do not add cloud credentials.
-8. Remove the generated hardcoded secret assignment before the first public commit. Generate a new value locally through an owner-controlled process, place it only in a real ignored `.env`, and retain only a placeholder in `.env.example`.
+8. Verified complete: the generated hardcoded secret assignment was removed; the real value belongs only in ignored `.env`, while `.env.example` retains a placeholder.
 9. Implement production settings with `DEBUG=False`, environment-specific `ALLOWED_HOSTS`, required `SECRET_KEY`, database and Redis variables, secure cookie/HTTPS settings, and explicit failure when required values are missing.
 10. Keep `testing.py` isolated: test database, temporary media, non-production cache/broker behavior, and no real OAuth, R2, Neon or OpenRouter credentials.
 11. Add only bootstrap dependencies: retain Django 6.1.3, add dependency-management tooling and `django-environ` only after current-version/compatibility confirmation. Do not add DRF, media, OAuth, Celery, API or React packages now.
@@ -68,25 +71,26 @@ Proposed owner commands only; none were executed by this task:
 
 The owner must first verify the resolved `django-environ` release supports Django 6.1.3. `requirements.in` records direct production dependencies; `requirements.txt` is the pip-tools-generated, pinned production lock. Development inputs include `-r requirements.txt` (or equivalent constraint) so development resolution cannot drift from production. Generate/verify locks on both Windows and Linux before relying on a Linux Docker worker or Heroku.
 
-## Verification gate after owner implementation
+## Day 02 verification gate
 
 Run in PyCharm Terminal:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py check --settings=config.settings.testing
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run --settings=config.settings.development
+.\.venv\Scripts\python.exe -m pytest -q
 git status --short
 git diff --cached --name-status
-git check-ignore -v AGENTS.md .local/ .idea/
-git ls-files --stage -- AGENTS.md .local/ .idea/
 ```
 
-Expected results: `pip check` and Django system check pass; no local-only material is tracked/staged; no database or migrations are created. Confirm imports and `BASE_DIR` with the settings module selected by `manage.py`, ASGI and WSGI. Do not claim CI works until `.github/workflows/ci.yml` exists and an actual workflow run succeeds.
+Owner-confirmed Day 02 evidence: Python 3.13.17, Django 6.1.3, six local SQLite migrations applied, groups provisioned twice idempotently, and 72 pytest cases passed. Do not claim CI works until `.github/workflows/ci.yml` exists and an actual workflow run succeeds.
 
 ## CI readiness
 
-After bootstrap, genuine initial CI may install locked dependencies, run `pip check` and `manage.py check`. Add migration checks only after migrations exist, and real tests only after tests exist. CI receives no production secrets and has no deployment step.
+After Day 02, genuine initial CI may install locked dependencies, run `pip check`, Django checks, migration-drift checks, and isolated pytest. CI receives no production secrets and has no deployment step.
 
 ## Pending acceptance criteria
 
-Pending verification: owner-side `pip check` and Django checks under development/testing settings, plus Linux lock compatibility before a Docker worker or deployment. The Custom User must remain unconfigured until its model exists, preventing premature authentication migrations.
+Pending verification: Linux lockfile compatibility, PostgreSQL runtime/schema verification, CI, and all later product workflows. The custom User is configured before the applied initial migrations.

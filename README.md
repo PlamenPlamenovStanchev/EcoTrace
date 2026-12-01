@@ -1,12 +1,18 @@
 # EcoTrace
 
+## Engineering workflow
+
+[`AGENTS.md`](AGENTS.md) is the canonical internal workflow, AI-assistance, verification, and owner-acceptance policy. The official examination requirements remain authoritative. Generated artifacts are reviewed candidates, and the owner remains responsible for understanding, testing, accepting, and publishing them.
+
 EcoTrace is a planned citizen environmental-monitoring platform. It will allow observers to submit evidence-backed observations, experts to review them, and visitors to explore verified public information.
 
 ## Current status
 
-The project has a verified Django bootstrap only. It uses Python 3.13, Django 6.1.3, split settings, a local environment file, pinned Python dependency locks, root static-source directories, and a relocated `apps.core` application.
+Day 02 establishes the database and authorization foundation. The project has seven registered applications, a custom `accounts.User`, eleven approved domain models, 15 explicit domain foreign keys, and two explicit domain many-to-many relationships: `Observation.tags` and `Collection.observations`.
 
-No domain models, Custom User model, migrations, REST API, background worker, PostgreSQL/Redis services, React islands, CI workflow, automated tests, cloud storage, or deployment are implemented or operational yet. Do not apply migrations until the Custom User bootstrap is complete.
+Initial migrations for the six model-owning applications are generated and owner-applied locally. The `bootstrap_roles` management command provisions distinct Expert and Moderator groups without assigning users or granting staff/superuser status. The owner confirms 72 isolated pytest cases pass using Python 3.13.17, Django 6.1.3, pytest 9.2.0, and pytest-django 4.14.0.
+
+Not yet implemented: registration/login/logout pages, profile forms, observation CRUD and verification workflows, media upload/processing, REST API, frontend, asynchronous processing, cloud integration, CI, and deployment.
 
 ## Approved architecture
 
@@ -15,7 +21,7 @@ EcoTrace is planned as a modular Django monolith. Django Templates remain the pr
 - Django applications live under `apps/`.
 - `apps.core` provides the initial core application and retains the Django app label `core`.
 - Settings use `config.settings.development`, `testing`, and `production` modules built on `base`.
-- Development uses local SQLite temporarily. PostgreSQL, Redis, Celery, Neon, Cloudflare R2, Google OAuth, and OpenRouter are later milestones.
+- Development uses local SQLite. PostgreSQL, Redis, Celery, Neon, Cloudflare R2, Google OAuth, and OpenRouter remain later milestones.
 - Heroku is the preferred deployment provider; Render is the alternative. Neither is configured.
 
 See the architecture and decision records in `docs/` for planned boundaries and operational constraints.
@@ -60,7 +66,7 @@ ALLOWED_HOSTS=localhost,127.0.0.1
 
 No cloud credentials are needed for the current bootstrap.
 
-## Settings selection and verification
+## Database, roles, and settings selection
 
 `manage.py`, WSGI, and ASGI default to development settings. Production deployment must explicitly set `DJANGO_SETTINGS_MODULE=config.settings.production` and provide the mandatory production environment variables.
 
@@ -71,12 +77,21 @@ Run these checks before committing bootstrap changes:
 .\.venv\Scripts\python.exe manage.py check
 .\.venv\Scripts\python.exe manage.py check --settings=config.settings.development
 .\.venv\Scripts\python.exe manage.py check --settings=config.settings.testing
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run --settings=config.settings.development
+.\.venv\Scripts\python.exe -m pytest -q
 git status --short
 git diff --cached --name-status
 ```
 
-Testing settings use an isolated in-memory SQLite database and do not load the real `.env`.
+After confirming the selected development database is the intended local SQLite file, apply the generated migrations and provision the managed groups:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py migrate --settings=config.settings.development
+.\.venv\Scripts\python.exe manage.py bootstrap_roles --settings=config.settings.development
+```
+
+Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary media storage. They do not load the real `.env`.
 
 ## Planned functionality
 
-Future owner-approved work includes the Custom User model, domain applications and models, authentication/permissions, owner-managed CRUD, media processing, DRF API endpoints, Celery/Redis processing, tests, CI, and deployment. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes user-facing authentication and profiles, owner-managed CRUD, verification workflows, media processing, DRF API endpoints, Celery/Redis processing, CI, and deployment. Each feature remains planned until actual implementation evidence exists.
