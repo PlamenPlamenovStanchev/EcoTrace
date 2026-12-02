@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Your EcoTrace dashboard{% endblock %}
+{% block content %}
+  <section class="card">
+    <p class="eyebrow">Your space</p>
+    <h1>Welcome, {{ user.username }}</h1>
+    <p class="lead">Your private dashboard is ready for the next stages of EcoTrace.</p>
+    <div class="action-row"><a class="button" href="{% url 'accounts:profile' %}">View your profile</a><a class="button button-secondary" href="{% url 'accounts:profile-edit' %}">Edit profile</a></div>
+  </section>
+  <section class="info-grid" aria-label="Planned dashboard areas">
+    <article class="card"><h2>My observations</h2><p>Observation tools will appear here when they are available.</p></article>
+    <article class="card"><h2>Review updates</h2><p>Verification activity will be introduced in a later milestone.</p></article>
+    <article class="card"><h2>Personal summaries</h2><p>Future summaries will use real account data, not placeholder statistics.</p></article>
+  </section>
+{% endblock %}

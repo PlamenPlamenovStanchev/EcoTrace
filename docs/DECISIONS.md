@@ -12,7 +12,7 @@
 | ADR-008 | Heroku preferred; Render alternative | Accepted plan | Final provider compatibility/cost verification remains required |
 | ADR-009 | No executable CI workflow until real checks exist | Accepted plan | Avoids fake green CI and premature dependencies |
 | ADR-010 | OpenRouter integration remains P2 and isolated | Accepted plan | Cannot affect verification workflow and requires separate authorization |
-| ADR-011 | Canonical agent workflow in `AGENTS.md` | Accepted | Task mode governs implementation, review, or documentation work; official assessment rules and recorded clarification remain authoritative, and generated artifacts require human verification and owner acceptance |
+| ADR-011 | Owner-maintained internal engineering workflow | Accepted | Task mode governs implementation, review, or documentation work; official assessment rules and recorded clarification remain authoritative, and generated artifacts require human verification and owner acceptance. Internal instructions are intentionally excluded from public documentation. |
 
 ## Secret remediation checklist
 

@@ -2,17 +2,17 @@
 
 ## Engineering workflow
 
-[`AGENTS.md`](AGENTS.md) is the canonical internal workflow, AI-assistance, verification, and owner-acceptance policy. The official examination requirements remain authoritative. Generated artifacts are reviewed candidates, and the owner remains responsible for understanding, testing, accepting, and publishing them.
+The official examination requirements remain authoritative. Generated artifacts are reviewed candidates, and the owner remains responsible for understanding, testing, accepting, and publishing them. Internal task-operating instructions are deliberately local-only and are not public documentation.
 
 EcoTrace is a planned citizen environmental-monitoring platform. It will allow observers to submit evidence-backed observations, experts to review them, and visitors to explore verified public information.
 
 ## Current status
 
-Day 02 establishes the database and authorization foundation. The project has seven registered applications, a custom `accounts.User`, eleven approved domain models, 15 explicit domain foreign keys, and two explicit domain many-to-many relationships: `Observation.tags` and `Collection.observations`.
+Day 03 adds the first product-facing authentication and presentation foundation on top of the Day 02 data and authorization foundation. The project has seven registered applications, a custom `accounts.User`, eleven approved domain models, 15 explicit domain foreign keys, and two explicit domain many-to-many relationships: `Observation.tags` and `Collection.observations`.
 
-Initial migrations for the six model-owning applications are generated and owner-applied locally. The `bootstrap_roles` management command provisions distinct Expert and Moderator groups without assigning users or granting staff/superuser status. The owner confirms 72 isolated pytest cases pass using Python 3.13.17, Django 6.1.3, pytest 9.2.0, and pytest-django 4.14.0.
+Initial migrations for the six model-owning applications are generated and owner-applied locally. The `bootstrap_roles` management command provisions distinct Expert and Moderator groups without assigning users or granting staff/superuser status. Day 03 implements registration, username/password login, POST-only logout, a private self-profile, public Home/About pages, a protected dashboard foundation, shared Django templates, local responsive CSS, and custom 403/404/500 templates. The owner confirms the final Day 03 suite passed: 144 tests in 67.50 seconds, with no failures; `pip check`, development/testing system checks, migration-drift check, and `git diff --check` also passed. Earlier 138-test template-correction evidence remains a historical milestone. Browser smoke testing successfully covered registration, login, dashboard, profile editing, and responsive rendering.
 
-Not yet implemented: registration/login/logout pages, profile forms, observation CRUD and verification workflows, media upload/processing, REST API, frontend, asynchronous processing, cloud integration, CI, and deployment.
+Not yet implemented: observation CRUD and verification workflows, media upload/processing, REST API, React islands, asynchronous processing, cloud integration, CI, and deployment.
 
 ## Approved architecture
 
@@ -31,6 +31,17 @@ See the architecture and decision records in `docs/` for planned boundaries and 
 - Python 3.13 (the project declares `3.13`; the owner environment uses Python 3.13.17).
 - A project virtual environment at `.venv`.
 - PowerShell or PyCharm Terminal.
+
+## Create and activate a virtual environment
+
+From the repository root:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation under a local policy, use the interpreter path shown in the remaining commands instead of changing system-wide execution policy.
 
 ## Install dependencies
 
@@ -92,6 +103,25 @@ After confirming the selected development database is the intended local SQLite 
 
 Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary media storage. They do not load the real `.env`.
 
+## Available routes
+
+| Route | Availability | Current purpose |
+|---|---|---|
+| `/` | Public | EcoTrace introduction and account calls to action. |
+| `/about/` | Public | Project purpose and planned workflow overview. |
+| `/accounts/register/` | Anonymous | Account registration with username, normalized email, and validated password. |
+| `/accounts/login/` | Anonymous | Username/password login with safe `next` redirects. |
+| `/accounts/logout/` | Authenticated, POST only | Standard session logout. |
+| `/accounts/dashboard/` | Authenticated | Private navigation foundation; no fabricated statistics. |
+| `/accounts/profile/` | Authenticated | Current user's private profile. |
+| `/accounts/profile/edit/` | Authenticated | Edit display name and biography; email remains server-protected. |
+
+Start the local development server after environment setup, migrations, and role provisioning:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py runserver
+```
+
 ## Planned functionality
 
-Future owner-approved work includes user-facing authentication and profiles, owner-managed CRUD, verification workflows, media processing, DRF API endpoints, Celery/Redis processing, CI, and deployment. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes owner-managed CRUD, verification workflows, media processing, DRF API endpoints, React islands, Celery/Redis processing, CI, and deployment. Each feature remains planned until actual implementation evidence exists.

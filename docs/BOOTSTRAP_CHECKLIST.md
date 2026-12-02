@@ -91,6 +91,10 @@ Owner-confirmed Day 02 evidence: Python 3.13.17, Django 6.1.3, six local SQLite 
 
 After Day 02, genuine initial CI may install locked dependencies, run `pip check`, Django checks, migration-drift checks, and isolated pytest. CI receives no production secrets and has no deployment step.
 
+## Day 03 owner-verified evidence
+
+The Day 03 authentication, private profile, shared-template, and responsive-UI foundation was first verified after the template correction with 138 passing tests. Final post-T05 owner verification supersedes that current baseline: 27 focused tests passed in 17.57 seconds and 144 total tests passed in 67.50 seconds, with zero failures. `pip check` found no broken requirements; development/testing system checks reported zero issues; the testing-settings migration-drift check reported no changes; and `git diff --check` passed. Browser smoke testing covered registration, login, dashboard access, profile editing, and responsive rendering. This evidence does not establish CI, Linux, PostgreSQL, accessibility conformance, or deployment verification.
+
 ## Pending acceptance criteria
 
 Pending verification: Linux lockfile compatibility, PostgreSQL runtime/schema verification, CI, and all later product workflows. The custom User is configured before the applied initial migrations.

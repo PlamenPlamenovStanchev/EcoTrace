@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Create an EcoTrace account{% endblock %}
+{% block content %}
+  <section class="form-card">
+    <h1>Create your account</h1>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="non-field-errors" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <p class="help-text" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <div class="field-errors" id="{{ field.id_for_label }}_errors" role="alert">{{ field.errors }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit">Create account</button>
+    </form>
+    <p>Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a>.</p>
+  </section>
+{% endblock %}

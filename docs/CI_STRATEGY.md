@@ -2,7 +2,7 @@
 
 ## Workflow authority
 
-`AGENTS.md` is the canonical source for agent operating modes, AI-authoring policy, verification, and owner acceptance. This CI strategy does not alter official assessment requirements or create an independent authorization rule. AI-assisted engineering workflow is separate from the optional OpenRouter product integration.
+Owner-maintained internal engineering instructions govern operating modes, AI-assistance, verification, and owner acceptance; they are intentionally not public documentation. This CI strategy does not alter official assessment requirements or create an independent authorization rule. AI-assisted engineering workflow is separate from the optional OpenRouter product integration.
 
 ## Status
 

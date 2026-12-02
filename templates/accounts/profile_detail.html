@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Your EcoTrace profile{% endblock %}
+{% block content %}
+  <section class="card">
+    <h1>Your profile</h1>
+    <p><a class="button button-secondary" href="{% url 'accounts:profile-edit' %}">Edit profile</a></p>
+    <dl class="profile-list">
+      <dt>Username</dt><dd>{{ profile_user.username }}</dd>
+      <dt>Email address</dt><dd>{{ profile_user.email }}</dd>
+      <dt>Display name</dt><dd>{% if profile_user.display_name %}{{ profile_user.display_name }}{% else %}No display name set.{% endif %}</dd>
+      <dt>Biography</dt><dd>{% if profile_user.bio %}{{ profile_user.bio|linebreaksbr }}{% else %}No biography added yet.{% endif %}</dd>
+      <dt>Member since</dt><dd>{{ profile_user.date_joined|date:"F j, Y" }}</dd>
+    </dl>
+  </section>
+{% endblock %}

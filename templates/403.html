@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block title %}Access denied | EcoTrace{% endblock %}
+{% block content %}<section class="card error-page"><p class="eyebrow">403</p><h1>Access denied</h1><p>You do not have permission to view this page.</p><a class="button" href="{% url 'core:home' %}">Return home</a></section>{% endblock %}

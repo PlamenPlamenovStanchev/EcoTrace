@@ -2,7 +2,7 @@
 
 ## Status
 
-This document defines approved planning decisions. Day 02 implements `apps/core`, split settings, six model-owning applications, the custom user, initial migrations, role provisioning, and isolated model/authorization tests. Services, views, templates, integrations, CI, and deployment below remain planned.
+This document defines approved planning decisions. Day 02 implements `apps/core`, split settings, six model-owning applications, the custom user, initial migrations, role provisioning, and isolated model/authorization tests. Day 03 implements the first public/private Django pages, standard session authentication, a self-only profile, shared templates, local responsive CSS, and focused regression tests. Observation/domain workflows, integrations, CI, and deployment below remain planned.
 
 ## Proposed repository tree
 

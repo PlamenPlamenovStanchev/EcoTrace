@@ -19,6 +19,8 @@ dist/
 # Databases
 *.sqlite3
 *.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Media and collected static files
 /media/

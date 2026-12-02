@@ -1,0 +1,22 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="EcoTrace is a citizen-science space for responsible environmental observations.">
+  <title>{% block title %}EcoTrace{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/ecotrace.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  {% include 'partials/navigation.html' %}
+  {% include 'partials/messages.html' %}
+  <main id="main-content" class="site-main">
+    {% block content %}{% endblock %}
+  </main>
+  {% include 'partials/footer.html' %}
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

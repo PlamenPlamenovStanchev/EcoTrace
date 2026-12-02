@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}EcoTrace | Community environmental observation{% endblock %}
+{% block content %}
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Environmental citizen science</p>
+      <h1>Notice nature. Share responsibly.</h1>
+      <p class="lead">EcoTrace is a growing space for people who want to document environmental observations and help build a clearer picture of local places.</p>
+      <div class="action-row">
+        {% if user.is_authenticated %}
+          <a class="button" href="{% url 'accounts:dashboard' %}">Open your dashboard</a>
+        {% else %}
+          <a class="button" href="{% url 'accounts:register' %}">Create an account</a>
+          <a class="button button-secondary" href="{% url 'accounts:login' %}">Sign in</a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card"><h2>Built with care</h2><p>Observations, review tools, and privacy-aware location handling are being introduced in stages.</p></div>
+  </section>
+  <section class="info-grid" aria-label="EcoTrace approach">
+    <article class="card"><h2>Observe</h2><p>Future observation tools will help participants record pollution and biodiversity findings.</p></article>
+    <article class="card"><h2>Verify</h2><p>Planned expert review will help distinguish community reports from verified public information.</p></article>
+    <article class="card"><h2>Respect places</h2><p>Sensitive locations will be handled thoughtfully as the platform develops.</p></article>
+  </section>
+{% endblock %}

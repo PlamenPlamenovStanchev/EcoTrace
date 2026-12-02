@@ -6,7 +6,7 @@
 
 ## Current baseline
 
-At the Day 02 quality gate, the repository contains the Day 01 bootstrap plus six model-owning applications, `accounts.User`, eleven approved domain models, six initial migrations, a role-provisioning command, pytest configuration, and 72 owner-confirmed passing isolated tests. Product workflows, views, templates, APIs, asynchronous processing, cloud integration, CI, and deployment remain `PLANNED`.
+At the Day 03 quality gate, the repository retains the Day 02 schema foundation and adds registration, standard username/password login, POST-only logout, public Home/About pages, a protected dashboard foundation, private current-user profile detail/edit pages, shared Django templates, responsive local CSS, and custom error templates. Final post-T05 owner verification recorded 144 passing tests in 67.50 seconds, with zero failures; 27 focused tests passed in 17.57 seconds. `pip check`, development/testing Django checks, the testing-settings migration-drift check, and `git diff --check` passed. The earlier 138-test ET-D03-T04-R01 result remains historical evidence. APIs, asynchronous processing, cloud integration, CI, deployment, and domain CRUD remain `PLANNED`.
 
 ## Official assessment categories
 
@@ -58,7 +58,32 @@ At the Day 02 quality gate, the repository contains the Day 01 bootstrap plus si
 | DOC-01 | Documentation | README, setup, dependencies, deployment, environment variables/credentials for local testing | — | Accurate public documentation | README plus sanitized `.env.example`; no secret values | `README.md`, `docs/`, `.env.example` | Clean setup walkthrough and secret review | P0 | PLANNED |
 | GIT-01 | Submission | GitHub public repository and history | — | 9 commits on 9 separate days | Owner commits/pushes following daily plan | GitHub repository | Check public access and distinct commit dates | P0 | PLANNED |
 | SUB-01 | Submission | Submit public GitHub link before deadline | — | Before 15:59, 18 Dec 2026 | Internal target: 12:00 Europe/Sofia; no push during evaluation | owner submission receipt/release checklist | Owner confirmation before deadline | P0 | PLANNED |
-| AI-01 | Authorship | No AI-generated code except HTML/CSS layouts or documentation; over 60% AI-generated project is disqualified | — | Must comply | Follow the canonical AI-authoring policy in `../.local/AGENTS_v2_backup.md`; retain the official restriction, record owner-reported guidance and any applicable clarification without inventing an exemption, disclose AI participation, and verify artifacts against requirements | task reports, authorship record, clarification record if applicable, source provenance, owner verification | Review official rule, applicable clarification scope, provenance and owner verification; do not mark compliant without evidence | P0 | PLANNED |
+| AI-01 | Authorship | No AI-generated code except HTML/CSS layouts or documentation; over 60% AI-generated project is disqualified | — | Must comply | Retain the official restriction; record the owner-reported instructor clarification, disclose AI participation, and verify artifacts against requirements without inventing an exemption | task reports, authorship record, clarification record if applicable, source provenance, owner verification | Review official rule, applicable clarification scope, provenance and owner verification; do not mark compliant without evidence | P0 | PLANNED |
+
+## Day 03 implementation evidence (quality-gate reconciliation)
+
+The entries below record implemented Day 03 evidence without changing the official minimum thresholds above.
+
+| Area | Actual Day 03 evidence | Status |
+|---|---|---|
+| Authentication | Custom-User registration, standard username/password `LoginView`, safe `next` handling, inactive-user rejection, and standard session handling; `LogoutView` accepts POST only | IMPLEMENTED |
+| Public/private access | Public Home and About; login-protected Dashboard, Profile detail, and Profile edit; anonymous protected requests use the named login route with a safe next value | IMPLEMENTED |
+| Forms | Three user-facing form flows: registration, standard login, and profile edit. Registration validates normalized case-insensitive email uniqueness and Django password policy; profile edit allowlists `display_name` and `bio` | IMPLEMENTED (partial: the official nine-form minimum is not met) |
+| Disabled/read-only fields | Profile `email` is declared disabled in the Django form, initialized from `request.user`, excluded from the ModelForm allowlist, and covered by forged-POST tests | IMPLEMENTED (partial: one of two required qualifying fields) |
+| Views and PRG | Eight Day 03 application route handlers are class-based when Django built-in login/logout views are included; all eight are CBVs (100% by route-handler count). Registration and profile update use PRG | IMPLEMENTED (partial: domain CRUD is not implemented) |
+| Reachable pages | Seven rendered user-facing pages: Home, About, Register, Login, Dashboard, Profile detail, Profile edit. Dashboard/profile detail/profile edit use authenticated user data. Logout is an action endpoint, not a rendered page | IMPLEMENTED (partial: official 17-page/12-dynamic thresholds are not met) |
+| Templates and UI | `base.html`; navigation, messages, and footer partials; local responsive stylesheet; named links; custom 403/404/500 templates. The owner accepted the Day 03 visual identity after browser smoke testing | IMPLEMENTED (partial) |
+| Error responses | Isolated testing URL configuration supplies controlled 403/500 views only under `override_settings`; production `config.urls` does not include them. Tests compile all owned templates and exercise DEBUG=False 403/404/500 responses | OWNER-VERIFIED in final post-T05 suite |
+| Security | CSRF tokens on writes; explicit CSRF-client tests; generic login failures; external/protocol-relative `next` rejection; profile ownership, field allowlisting, narrow `update_fields`, autoescaping, and POST-only logout | IMPLEMENTED (partial: future domain authorization is pending) |
+| Tests | Day 02 owner-confirmed baseline: 72 passing. Historical Day 03 T04-R01 milestone: 138 passing. Final post-T05 result: 27 focused tests passed in 17.57 seconds and 144 total tests passed in 67.50 seconds, with zero failures; controlled error-response, CSRF, and concurrent-field persistence regressions are included | OWNER-VERIFIED |
+
+## Day 03 remaining backlog
+
+1. The official nine-form, two disabled/read-only-form, 17-page, 12-dynamic-page, and three owner-CRUD thresholds remain unmet; Day 04 domain work must add these deliberately rather than counting partials or placeholders.
+2. `UserManager`, registration, and profile paths preserve email normalization, but unsupported direct bulk ORM operations can bypass Python-level normalization/validation. Future services must avoid using bulk paths for identity changes unless an approved database-level design addresses the invariant.
+3. Application-level append-only restrictions for future domain records can likewise be bypassed by direct bulk ORM operations; future write services need explicit authorization and mutation boundaries.
+4. Object/workflow authorization for observations, verification, collections, comments, and future services remains a Day 04+ obligation. Navigation visibility is not authorization.
+5. Linux and PostgreSQL physical verification, CI workflow implementation, Bootstrap 5 integration (if still desired), Playwright, APIs, async processing, and deployment are pending. No current evidence supports marking them complete.
 
 ## Optional professional engineering features
 
