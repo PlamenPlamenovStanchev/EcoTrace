@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Create an observation | EcoTrace{% endblock %}
+{% block content %}
+  <section class="form-card">
+    <p class="eyebrow">Private draft</p>
+    <h1>Create an observation</h1>
+    <p class="lead">Record what you observed. Your draft remains private until a later submission step.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="non-field-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="help-text" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<div class="field-errors" id="{{ field.id_for_label }}_errors" role="alert">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <p class="help-text">Coordinates are optional, but latitude and longitude must be provided together.</p>
+      <div class="action-row"><button type="submit">Save draft</button><a class="button button-secondary" href="{% url 'observations:my-list' %}">Cancel</a></div>
+    </form>
+  </section>
+{% endblock %}

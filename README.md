@@ -116,6 +116,18 @@ Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache
 | `/accounts/profile/` | Authenticated | Current user's private profile. |
 | `/accounts/profile/edit/` | Authenticated | Edit display name and biography; email remains server-protected. |
 
+## Day 04 observation workflow
+
+Observation is the first complete owner-managed CRUD workflow. Authenticated owners can create private Drafts, list and view only their own observations, edit and delete only Drafts, and must confirm deletion with a CSRF-protected POST. Public routes expose only Verified, non-hidden observations. Sensitive categories, or an explicit sensitive-location override, suppress exact coordinates and region labels; observer-written descriptions are not automatically redacted.
+
+After applying migrations and running `bootstrap_roles`, initialize the approved category inventory once against the confirmed local SQLite database:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py bootstrap_categories --settings=config.settings.development
+```
+
+The owner-confirmed Day 04 quality gate recorded 206 passing tests with zero failures. This supersedes the Day 03 144-test result as the current baseline; older counts remain historical evidence.
+
 Start the local development server after environment setup, migrations, and role provisioning:
 
 ```powershell

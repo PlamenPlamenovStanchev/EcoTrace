@@ -4,11 +4,11 @@
   <section class="card">
     <p class="eyebrow">Your space</p>
     <h1>Welcome, {{ user.username }}</h1>
-    <p class="lead">Your private dashboard is ready for the next stages of EcoTrace.</p>
-    <div class="action-row"><a class="button" href="{% url 'accounts:profile' %}">View your profile</a><a class="button button-secondary" href="{% url 'accounts:profile-edit' %}">Edit profile</a></div>
+    <p class="lead">Manage your private profile and observation drafts from one place.</p>
+    <div class="action-row"><a class="button" href="{% url 'observations:create' %}">Create observation</a><a class="button button-secondary" href="{% url 'observations:my-list' %}">View my observations</a><a class="button button-secondary" href="{% url 'accounts:profile' %}">View your profile</a></div>
   </section>
   <section class="info-grid" aria-label="Planned dashboard areas">
-    <article class="card"><h2>My observations</h2><p>Observation tools will appear here when they are available.</p></article>
+    <article class="card"><h2>My observations</h2><p>You have {{ observation_count }} private observation{{ observation_count|pluralize }}.</p><p><a href="{% url 'observations:my-list' %}">Manage my observations</a></p></article>
     <article class="card"><h2>Review updates</h2><p>Verification activity will be introduced in a later milestone.</p></article>
     <article class="card"><h2>Personal summaries</h2><p>Future summaries will use real account data, not placeholder statistics.</p></article>
   </section>

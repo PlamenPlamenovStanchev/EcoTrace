@@ -6,6 +6,12 @@
 
 ## Current baseline
 
+### Current Day 04 evidence (supersedes earlier current-baseline statements)
+
+The current verified baseline is Day 04: owner-confirmed post-T05 verification recorded 206 passing tests with zero failures. This supersedes 144, 162, 192, and 205 as current counts; those figures remain historical milestones only. The owner also confirmed `pip check`, development/testing system checks, migration-drift checks, local SQLite use, category bootstrap, and browser coverage of the observation workflow.
+
+Implemented current inventory: 7 applications, 11 domain models, 15 explicit domain foreign keys, 2 explicit domain many-to-many relationships, 2 managed user groups, 8 reference categories, 5 validated application forms, 2 qualifying server-protected disabled fields, 14 reachable page types, and 1 complete owner-managed CRUD workflow (Observation). Public observation access is limited to Verified, non-hidden records. Sensitive category/override presentation suppresses exact coordinates and region labels; user-written descriptions remain a documented limitation.
+
 At the Day 03 quality gate, the repository retains the Day 02 schema foundation and adds registration, standard username/password login, POST-only logout, public Home/About pages, a protected dashboard foundation, private current-user profile detail/edit pages, shared Django templates, responsive local CSS, and custom error templates. Final post-T05 owner verification recorded 144 passing tests in 67.50 seconds, with zero failures; 27 focused tests passed in 17.57 seconds. `pip check`, development/testing Django checks, the testing-settings migration-drift check, and `git diff --check` passed. The earlier 138-test ET-D03-T04-R01 result remains historical evidence. APIs, asynchronous processing, cloud integration, CI, deployment, and domain CRUD remain `PLANNED`.
 
 ## Official assessment categories

@@ -30,6 +30,11 @@ class RegistrationView(FormView):
 class DashboardView(LoginRequiredMixin, TemplateView):
     template_name = 'accounts/dashboard.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['observation_count'] = self.request.user.observations.count()
+        return context
+
 
 class ProfileDetailView(LoginRequiredMixin, TemplateView):
     template_name = 'accounts/profile_detail.html'

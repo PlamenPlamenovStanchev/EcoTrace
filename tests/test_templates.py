@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from django.template.loader import get_template
 from django.urls import reverse
@@ -6,21 +8,10 @@ from django.urls import reverse
 pytestmark = pytest.mark.django_db
 
 
-PROJECT_TEMPLATE_NAMES = (
-    'base.html',
-    'partials/navigation.html',
-    'partials/messages.html',
-    'partials/footer.html',
-    'core/home.html',
-    'core/about.html',
-    'accounts/register.html',
-    'registration/login.html',
-    'accounts/dashboard.html',
-    'accounts/profile_detail.html',
-    'accounts/profile_form.html',
-    '403.html',
-    '404.html',
-    '500.html',
+TEMPLATE_ROOT = Path(__file__).resolve().parents[1] / 'templates'
+PROJECT_TEMPLATE_NAMES = tuple(
+    path.relative_to(TEMPLATE_ROOT).as_posix()
+    for path in sorted(TEMPLATE_ROOT.rglob('*.html'))
 )
 
 
@@ -62,10 +53,13 @@ def test_authenticated_navigation_includes_post_logout_form(client, owner):
 
 @pytest.mark.parametrize(
     'route_name',
-    ['accounts:register', 'accounts:login', 'accounts:profile', 'accounts:profile-edit'],
+    [
+        'accounts:register', 'accounts:login', 'accounts:profile', 'accounts:profile-edit',
+        'observations:create', 'observations:my-list',
+    ],
 )
 def test_account_pages_use_shared_base(client, owner, route_name):
-    if route_name.startswith('accounts:profile'):
+    if route_name.startswith('accounts:profile') or route_name.startswith('observations:'):
         client.force_login(owner)
 
     response = client.get(reverse(route_name))

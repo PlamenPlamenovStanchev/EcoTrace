@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}My observations | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <div><p class="eyebrow">Private workspace</p><h1>My observations</h1><p class="lead">Only observations you created are shown here.</p></div>
+    <a class="button" href="{% url 'observations:create' %}">Create observation</a>
+  </section>
+  <section class="card filter-card" aria-label="Filter my observations">
+    <form method="get" class="filter-form">
+      <div class="form-field"><label for="id_category">Category</label><select id="id_category" name="category"><option value="">All categories</option>{% for category in categories %}<option value="{{ category.slug }}"{% if selected_category == category.slug %} selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></div>
+      <div class="form-field"><label for="id_status">Status</label><select id="id_status" name="status"><option value="">All statuses</option>{% for value, label in status_choices %}<option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="filter-actions"><button type="submit">Apply filters</button><a href="{% url 'observations:my-list' %}">Clear</a></div>
+    </form>
+  </section>
+  {% if observations %}
+    <section class="observation-list" aria-label="My observations">
+      {% for observation in observations %}
+        <article class="card observation-summary"><h2><a href="{% url 'observations:detail' observation.pk %}">{{ observation.title }}</a></h2><dl><dt>Category</dt><dd>{{ observation.category.name }}</dd><dt>Status</dt><dd>{{ observation.get_status_display }}</dd><dt>Observed</dt><dd>{{ observation.observed_at|date:"M j, Y, P" }}</dd></dl></article>
+      {% endfor %}
+    </section>
+    {% if is_paginated %}<nav class="pagination" aria-label="Observation pages">{% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+  {% else %}
+    <section class="empty-state"><h2>No observations yet</h2><p>Create a private draft to begin documenting an environmental observation.</p><a class="button" href="{% url 'observations:create' %}">Create observation</a></section>
+  {% endif %}
+{% endblock %}

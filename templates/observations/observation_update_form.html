@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Edit {{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="form-card">
+    <p class="eyebrow">Private draft</p>
+    <h1>Edit {{ observation.title }}</h1>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="non-field-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="help-text" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<div class="field-errors" id="{{ field.id_for_label }}_errors" role="alert">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <div class="action-row"><button type="submit">Save draft</button><a class="button button-secondary" href="{% url 'observations:detail' observation.pk %}">Cancel</a></div>
+    </form>
+  </section>
+{% endblock %}

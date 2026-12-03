@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Delete {{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="form-card">
+    <p class="eyebrow">Private draft</p><h1>Delete {{ observation.title }}</h1>
+    <p>This permanently deletes this Draft observation. This action cannot be undone.</p>
+    <form method="post">{% csrf_token %}{{ form.non_field_errors }}<div class="action-row"><button class="button-danger" type="submit">Delete draft permanently</button><a class="button button-secondary" href="{% url 'observations:detail' observation.pk %}">Cancel</a></div></form>
+  </section>
+{% endblock %}

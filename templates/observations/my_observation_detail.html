@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}{{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <div><p class="eyebrow">Private observation</p><h1>{{ observation.title }}</h1><p class="lead">{{ observation.get_status_display }}</p></div>
+    {% if can_edit %}<div class="action-row"><a class="button" href="{% url 'observations:edit' observation.pk %}">Edit draft</a><a class="button button-secondary" href="{% url 'observations:delete' observation.pk %}">Delete draft</a></div>{% endif %}
+  </section>
+  <section class="card observation-detail">
+    <dl class="profile-list">
+      <dt>Description</dt><dd>{{ observation.description|linebreaksbr }}</dd>
+      <dt>Category</dt><dd>{{ observation.category.name }}</dd>
+      <dt>Tags</dt><dd>{% for tag in observation.tags.all %}{{ tag.name }}{% if not forloop.last %}, {% endif %}{% empty %}No tags{% endfor %}</dd>
+      <dt>Observed</dt><dd>{{ observation.observed_at|date:"M j, Y, P" }}</dd>
+      <dt>Region</dt><dd>{{ observation.region_label|default:"Not specified" }}</dd>
+      <dt>Coordinates</dt><dd>{% if observation.latitude is not None %}{{ observation.latitude }}, {{ observation.longitude }}{% else %}Not specified{% endif %}</dd>
+      <dt>Created</dt><dd>{{ observation.created_at|date:"M j, Y, P" }}</dd>
+      <dt>Last updated</dt><dd>{{ observation.updated_at|date:"M j, Y, P" }}</dd>
+    </dl>
+  </section>
+  <p class="help-text">Submission and verification actions will be available in a later workflow.</p>
+  <p><a href="{% url 'observations:my-list' %}">Back to my observations</a></p>
+{% endblock %}

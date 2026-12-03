@@ -1,0 +1,60 @@
+from django import forms
+
+from .models import Category, Observation, Tag
+
+
+OBSERVATION_EDITABLE_FIELDS = (
+    'title',
+    'description',
+    'category',
+    'tags',
+    'observed_at',
+    'latitude',
+    'longitude',
+    'region_label',
+)
+
+
+class ObservationBaseForm(forms.ModelForm):
+    """Shared, non-privileged editing contract for observation forms."""
+
+    class Meta:
+        model = Observation
+        fields = OBSERVATION_EDITABLE_FIELDS
+        widgets = {
+            'observed_at': forms.DateTimeInput(
+                attrs={'type': 'datetime-local'},
+                format='%Y-%m-%dT%H:%M',
+            ),
+            'description': forms.Textarea(attrs={'rows': 5}),
+        }
+        help_texts = {
+            'observed_at': 'Enter the time in the configured local timezone.',
+            'latitude': 'Optional; provide both latitude and longitude together.',
+            'longitude': 'Optional; provide both latitude and longitude together.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = Category.objects.filter(is_active=True)
+        self.fields['tags'].queryset = Tag.objects.all()
+        self.fields['observed_at'].input_formats = ('%Y-%m-%dT%H:%M',)
+
+
+class ObservationCreateForm(ObservationBaseForm):
+    """Collect the fields an observer may set while creating a draft."""
+
+
+class ObservationUpdateForm(ObservationBaseForm):
+    """Edit a draft's content while showing its server-authoritative status."""
+
+    status = forms.ChoiceField(
+        choices=Observation.Status.choices,
+        disabled=True,
+        required=False,
+        label='Status',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['status'].initial = self.instance.status
