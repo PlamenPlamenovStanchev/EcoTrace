@@ -2,7 +2,7 @@
 
 ## Status
 
-This document defines approved planning decisions. Day 02 implements `apps/core`, split settings, six model-owning applications, the custom user, initial migrations, role provisioning, and isolated model/authorization tests. Day 03 implements the first public/private Django pages, standard session authentication, a self-only profile, shared templates, local responsive CSS, and focused regression tests. Observation/domain workflows, integrations, CI, and deployment below remain planned.
+This document records approved architecture and implemented boundaries. Day 02 delivered the model/settings foundation; Day 03 delivered account-facing pages; Day 04 delivered owner-managed observation CRUD and verified public presentation. Day 05 adds the owner-confirmed private-media boundary described below, with 301 passing regression tests and zero failures. Async processing, R2 integration, CI, and deployment remain planned.
 
 ## Proposed repository tree
 
@@ -49,7 +49,7 @@ The move is complete. Do not move any app after it has released migrations witho
 | `core` | None initially | Home/about, shared error handlers and presentation-only helpers | Django, settings; no domain app import | Domain business rules | Route/template/error rendering | Bootstrap |
 | `accounts` | Custom `User` | Registration, login/logout, profile | Django auth; `core` presentation only | `observations`/review logic imports | Identity, auth, group/permission tests | First migration |
 | `observations` | Category, Tag, Observation | Public/private observation CBVs and selectors | `accounts`; narrow references to media/verification contracts | `engagement`/`api` business ownership | Model, ownership, visibility and filter tests | Domain models |
-| `media_assets` | ObservationImage | Authorized media access and processing state | `observations`; storage abstraction | Direct R2/vendor use from other apps | Upload validation, access and task tests | Media |
+| `media_assets` | ObservationImage plus non-domain StorageCleanupTask outbox | Private upload/retrieval/deletion and cleanup boundary | `observations`; Django storage abstraction | Direct R2/vendor use from other apps | Upload, access, cleanup and task tests | Day 05 |
 | `verification` | VerificationReview, status history | Expert queue and decisions | `accounts`, `observations`, notifications contract | Mutating observation state outside defined service | Role, transition and race tests | Review workflow |
 | `engagement` | Collection, Comment, ContentReport | Collections, comments, reports | `accounts`, `observations` | Expert verification decisions | Ownership, moderation and XSS tests | CRUD/moderation |
 | `notifications` | Notification | Private inbox and event dispatch contract | `accounts`; stable domain identifiers | Importing every domain model for convenience | Recipient isolation/idempotency tests | Async |
@@ -79,11 +79,21 @@ Implemented modules are `config.settings.base`, `development`, `testing`, and `p
 | Module | Responsibility |
 |---|---|
 | `base.py` | Installed apps, middleware, templates, internationalization, shared validation, default local filesystem storage and environment parsing primitives |
-| `development.py` | Debug-safe local defaults, Docker PostgreSQL/Redis endpoints, console email, local media/static paths; no cloud credentials required |
-| `testing.py` | Isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary media; it does not load the real `.env` |
-| `production.py` | Required environment variables, `DEBUG=False`, allowed hosts, secure cookies, HTTPS/CSRF settings, PostgreSQL/Neon, WhiteNoise and production storage |
+| `development.py` | Debug-safe local defaults, console email, local static paths, and an application-controlled private filesystem storage alias; no cloud credentials required |
+| `testing.py` | Isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary private-media fallback; pytest supplies a unique private filesystem root per storage-dependent test and does not load `.env` |
+| `production.py` | Required environment variables, `DEBUG=False`, allowed hosts, secure cookies, HTTPS/CSRF settings, PostgreSQL/Neon boundary, WhiteNoise, and an unavailable private-media backend until approved object storage is configured |
 
-Local Docker Compose will provide PostgreSQL and Redis. Django runs natively on Windows. The Linux Celery worker container mounts the repository and the same named local media volume/path used by Django, so task-created originals and derivatives are visible to both processes. Production replaces local storage with private R2 and local PostgreSQL with Neon; cloud credentials are optional locally and mandatory only in production.
+Production does not fall back to public or ephemeral media storage: private-media operations fail safely until a future approved R2-compatible backend is configured. No Celery worker, Redis broker, Docker worker, R2 bucket, or cloud connection is implemented.
+
+## Day 05 private-media lifecycle
+
+The named `private_media` storage alias is the only application storage boundary. It accepts canonical keys of the form `observations/<observation-id>/<uuid>/original|optimized|thumbnail.<extension>` and rejects traversal, absolute paths, backslashes, invalid namespaces, control characters, and unsupported extensions. Application services do not use `Storage.path()` or storage URLs.
+
+Pillow validates actual static JPEG/PNG/WebP data before upload metadata is persisted. Originals are owner-only evidence downloads, streamed as attachments with no-store/nosniff headers; public templates never receive original URLs or raw storage keys. The private gallery displays only metadata and state (`PENDING`, `PROCESSING`, `READY`, `FAILED`) until verified derivatives exist.
+
+Deleting image metadata schedules `StorageCleanupTask` records for distinct non-empty keys in the same transaction. The outbox survives cascade deletion and has no foreign key to the deleted image. The explicit processor may run only after commit, checks all current image key columns before deleting, treats missing objects idempotently, retries unavailable storage with bounded backoff, and retains `FAILED`/`BLOCKED` tasks. Reconciliation is bounded and read-only. SQLite tests do not establish PostgreSQL locking or multiple-worker safety.
+
+Day 06 may add Celery only after approved dependency review. A worker must recheck image and parent existence, coordinate consistently with upload/deletion, prevent retired-key reuse, handle partial derivatives and crashes, strip EXIF/GPS from derivatives, apply orientation, and preserve the single-cleanup-processor restriction until real PostgreSQL concurrency verification succeeds. Remaining Day 04 timezone round-trip/precision coverage and deployment request limits/throttling also remain release obligations.
 
 Google OAuth is optional and enabled only when its client variables are provided. OpenRouter is P2, disabled by default, feature-flagged, isolated from verification decisions, and unavailable without explicit authorization.
 

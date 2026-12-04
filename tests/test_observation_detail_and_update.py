@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from html.parser import HTMLParser
 
 import pytest
@@ -190,6 +190,27 @@ def test_edit_datetime_local_rendering_uses_active_non_utc_timezone(client, owne
         parser.feed(response.content.decode())
         expected = timezone.localtime(observation.observed_at).strftime('%Y-%m-%dT%H:%M')
         assert parser.values['id_observed_at']['value'] == expected
+
+
+@pytest.mark.parametrize(
+    ('observed_at', 'expected'),
+    [
+        (datetime(2026, 1, 15, 10, 30, tzinfo=datetime_timezone.utc), '2026-01-15T12:30'),
+        (datetime(2026, 7, 15, 10, 30, tzinfo=datetime_timezone.utc), '2026-07-15T13:30'),
+    ],
+)
+def test_edit_datetime_rendering_handles_sofia_winter_and_summer_time(
+    client, owner, observation, observed_at, expected,
+):
+    observation.observed_at = observed_at
+    observation.save(update_fields={'observed_at'})
+    client.force_login(owner)
+
+    with timezone.override('Europe/Sofia'):
+        response = client.get(edit_url(observation))
+    parser = InputValueParser()
+    parser.feed(response.content.decode())
+    assert parser.values['id_observed_at']['value'] == expected
 
 
 def test_edit_preserves_concurrent_workflow_values_not_in_the_allowlist(client, owner, expert, observation, monkeypatch):

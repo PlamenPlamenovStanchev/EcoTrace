@@ -95,3 +95,49 @@ def test_public_visibility_and_sensitive_privacy(client, owner, category):
     safe_content = client.get(public_url(safe)).content.decode()
     assert owner.email not in safe_content
     assert 'assigned_expert' not in safe_content
+
+
+@pytest.mark.parametrize(
+    ('category_sensitive', 'override', 'location_visible'),
+    [
+        (False, None, True),
+        (False, False, True),
+        (False, True, False),
+        (True, None, False),
+        (True, False, False),
+        (True, True, False),
+    ],
+)
+def test_public_location_privacy_matrix_in_list_and_detail(
+    client, owner, category_sensitive, override, location_visible,
+):
+    category = Category.objects.create(
+        name=f'Privacy category {category_sensitive} {override}',
+        slug=f'privacy-{category_sensitive}-{str(override).lower()}',
+        sensitive_location=category_sensitive,
+    )
+    marker = f'Exact region {category_sensitive} {override}'
+    observation = Observation.objects.create(
+        owner=owner,
+        category=category,
+        title=f'Privacy observation {category_sensitive} {override}',
+        description='A verified observation.',
+        observed_at=timezone.now(),
+        status=Observation.Status.VERIFIED,
+        sensitive_location_override=override,
+        latitude='42.123456',
+        longitude='23.654321',
+        region_label=marker,
+    )
+
+    listing = client.get(reverse('observations:public-list'))
+    detail = client.get(public_url(observation))
+
+    assert observation.title in listing.content.decode()
+    assert detail.status_code == 200
+    content = detail.content.decode()
+    assert (marker in content) is location_visible
+    assert ('42.123456' in content) is location_visible
+    # The detail view deliberately removes the raw model object: only the
+    # allowlisted public presentation is available to the template.
+    assert not any('observation' in context for context in detail.context)

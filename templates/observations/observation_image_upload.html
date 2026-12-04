@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Add image | {{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <div>
+      <p class="eyebrow">Private observation</p>
+      <h1>Add image</h1>
+      <p class="lead">{{ observation.title }}</p>
+    </div>
+  </section>
+  <section class="card form-card">
+    <p>{{ image_count }} of 5 image slots used. {{ remaining_slots }} remaining.</p>
+    <p class="help-text">Upload one JPEG, PNG, or WebP image up to 10 MiB. Original evidence remains private.</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="form-field">
+        {{ form.image.label_tag }}
+        {{ form.image }}
+        {% if form.image.help_text %}<p class="help-text">{{ form.image.help_text }}</p>{% endif %}
+        {% for error in form.image.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="action-row">
+        <button class="button" type="submit">Upload image</button>
+        <a class="button button-secondary" href="{% url 'observations:detail' observation.pk %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

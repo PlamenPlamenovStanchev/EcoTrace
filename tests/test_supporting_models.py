@@ -4,7 +4,8 @@ from django.db import IntegrityError, transaction
 
 from apps.accounts.models import User
 from apps.engagement.models import Collection, Comment, ContentReport
-from apps.media_assets.models import MAX_IMAGE_SIZE_BYTES, ObservationImage
+from apps.media_assets.models import MAX_IMAGE_SIZE_BYTES, ObservationImage, StorageCleanupTask
+from apps.media_assets.storage import observation_image_keys
 from apps.notifications.models import Notification
 from apps.observations.models import Observation
 from apps.verification.models import ObservationStatusHistory, VerificationReview
@@ -13,10 +14,14 @@ from apps.verification.models import ObservationStatusHistory, VerificationRevie
 pytestmark = pytest.mark.django_db
 
 
+def canonical_keys(observation, content_type='image/jpeg'):
+    return observation_image_keys(observation.pk, content_type)
+
+
 def test_observation_image_defaults_and_relationship(observation):
     image = ObservationImage.objects.create(
         observation=observation,
-        original_key='originals/one.jpg',
+        original_key=canonical_keys(observation).original,
         content_type='image/jpeg',
         size=1,
     )
@@ -29,7 +34,7 @@ def test_observation_image_defaults_and_relationship(observation):
 def test_supported_image_content_types_validate(observation, content_type):
     image = ObservationImage(
         observation=observation,
-        original_key=f'originals/{content_type}.bin',
+        original_key=canonical_keys(observation, content_type).original,
         content_type=content_type,
         size=1,
     )
@@ -40,7 +45,7 @@ def test_supported_image_content_types_validate(observation, content_type):
 def test_unsupported_image_content_type_fails_validation(observation):
     image = ObservationImage(
         observation=observation,
-        original_key='originals/bad.gif',
+        original_key=canonical_keys(observation).original,
         content_type='image/gif',
         size=1,
     )
@@ -53,7 +58,7 @@ def test_unsupported_image_content_type_fails_validation(observation):
 def test_image_size_bounds_fail_validation(observation, size):
     image = ObservationImage(
         observation=observation,
-        original_key=f'originals/{size}.jpg',
+        original_key=canonical_keys(observation).original,
         content_type='image/jpeg',
         size=size,
     )
@@ -67,7 +72,7 @@ def test_image_size_constraint_rejects_database_bypass(observation):
         ObservationImage.objects.bulk_create([
             ObservationImage(
                 observation=observation,
-                original_key='originals/oversized.jpg',
+                original_key=canonical_keys(observation).original,
                 content_type='image/jpeg',
                 size=MAX_IMAGE_SIZE_BYTES + 1,
             )
@@ -77,13 +82,13 @@ def test_image_size_constraint_rejects_database_bypass(observation):
 def test_multiple_null_derivative_keys_are_allowed(observation):
     first = ObservationImage.objects.create(
         observation=observation,
-        original_key='originals/first.jpg',
+        original_key=canonical_keys(observation).original,
         content_type='image/jpeg',
         size=1,
     )
     second = ObservationImage.objects.create(
         observation=observation,
-        original_key='originals/second.jpg',
+        original_key=canonical_keys(observation).original,
         content_type='image/jpeg',
         size=1,
     )
@@ -95,7 +100,7 @@ def test_multiple_null_derivative_keys_are_allowed(observation):
 def test_empty_derivative_keys_normalize_to_null(observation):
     image = ObservationImage.objects.create(
         observation=observation,
-        original_key='originals/empty-derivatives.jpg',
+        original_key=canonical_keys(observation).original,
         optimized_key='',
         thumbnail_key='   ',
         content_type='image/jpeg',
@@ -107,15 +112,24 @@ def test_empty_derivative_keys_normalize_to_null(observation):
 
 
 def test_image_deletes_with_observation(observation):
+    keys = observation_image_keys(observation.pk, 'image/jpeg')
     image = ObservationImage.objects.create(
         observation=observation,
-        original_key='originals/delete.jpg',
+        original_key=keys.original,
+        optimized_key=keys.optimized,
+        thumbnail_key=keys.thumbnail,
         content_type='image/jpeg',
         size=1,
     )
+    image_pk = image.pk
     Observation.objects.filter(pk=observation.pk).delete()
 
-    assert not ObservationImage.objects.filter(pk=image.pk).exists()
+    assert not ObservationImage.objects.filter(pk=image_pk).exists()
+    assert set(StorageCleanupTask.objects.values_list('storage_key', flat=True)) == {
+        keys.original,
+        keys.optimized,
+        keys.thumbnail,
+    }
 
 
 def test_review_rejects_self_review_and_blank_rationale(observation, owner):

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Delete image | {{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <div><p class="eyebrow">Private observation</p><h1>Delete image</h1><p class="lead">{{ observation.title }}</p></div>
+  </section>
+  <section class="card form-card">
+    <p>Image {{ image.pk }}: {{ image.content_type|cut:"image/"|upper }}, {{ image.size|filesizeformat }}.</p>
+    <p>Processing status: {{ image.get_processing_status_display }}.</p>
+    <p class="help-text">This permanently removes the image record. Private storage cleanup is scheduled after confirmation.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="action-row">
+        <button class="button button-danger" type="submit">Delete image permanently</button>
+        <a class="button button-secondary" href="{% url 'observations:detail' observation.pk %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

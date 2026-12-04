@@ -44,3 +44,13 @@ CSRF_TRUSTED_ORIGINS = env.list(
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+
+# R2 integration must replace only this alias with an approved S3-compatible,
+# private backend. It intentionally has no local fallback in production.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    'private_media': {
+        'BACKEND': 'apps.media_assets.storage.UnavailablePrivateMediaStorage',
+    },
+}

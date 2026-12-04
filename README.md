@@ -8,11 +8,13 @@ EcoTrace is a planned citizen environmental-monitoring platform. It will allow o
 
 ## Current status
 
-Day 03 adds the first product-facing authentication and presentation foundation on top of the Day 02 data and authorization foundation. The project has seven registered applications, a custom `accounts.User`, eleven approved domain models, 15 explicit domain foreign keys, and two explicit domain many-to-many relationships: `Observation.tags` and `Collection.observations`.
+EcoTrace has seven registered Django applications, eleven domain models, and one non-domain infrastructure model (`StorageCleanupTask`). The six accepted initial migrations are preserved. An owner-generated, not-yet-owner-applied `media_assets.0002_storagecleanuptask` migration adds only the cleanup outbox.
 
-Initial migrations for the six model-owning applications are generated and owner-applied locally. The `bootstrap_roles` management command provisions distinct Expert and Moderator groups without assigning users or granting staff/superuser status. Day 03 implements registration, username/password login, POST-only logout, a private self-profile, public Home/About pages, a protected dashboard foundation, shared Django templates, local responsive CSS, and custom 403/404/500 templates. The owner confirms the final Day 03 suite passed: 144 tests in 67.50 seconds, with no failures; `pip check`, development/testing system checks, migration-drift check, and `git diff --check` also passed. Earlier 138-test template-correction evidence remains a historical milestone. Browser smoke testing successfully covered registration, login, dashboard, profile editing, and responsive rendering.
+Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden public observation presentation. Day 05 implements private local observation-image storage, actual Pillow-backed JPEG/PNG/WebP validation, owner/Draft-only upload and deletion, owner-only attachment download, a metadata-only private gallery, and durable cleanup scheduling. Private originals are never exposed through media URLs or public templates.
 
-Not yet implemented: observation CRUD and verification workflows, media upload/processing, REST API, React islands, asynchronous processing, cloud integration, CI, and deployment.
+The Day 05 quality gate is owner-confirmed: **301 passed, zero failed** in 153.54 seconds, a net increase of 95 passing tests over the accepted 206-test Day 04 baseline. This closes the three final T05 regressions: legacy-key rollback transaction handling, per-test reconciliation isolation, and canonical cascade-fixture coverage. `pip check`, development/testing system checks, migration-drift checks, and `git diff --check` were also owner-confirmed. Pillow 13.0.0 plus JPEG/PNG/WebP codec support are verified.
+
+Not yet implemented: image processing/derivatives, Celery/Redis, R2 integration, expert workflow access to originals, REST API, React islands, CI, cloud deployment, and verification workflows.
 
 ## Approved architecture
 
@@ -101,7 +103,7 @@ After confirming the selected development database is the intended local SQLite 
 .\.venv\Scripts\python.exe manage.py bootstrap_roles --settings=config.settings.development
 ```
 
-Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary media storage. They do not load the real `.env`.
+Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and a temporary media fallback. Pytest additionally overrides the `private_media` storage alias to a unique `tmp_path` root per test, which clears Django's storage-handler cache through the settings-change signal. Tests do not load the real `.env`.
 
 ## Available routes
 
@@ -133,6 +135,19 @@ Start the local development server after environment setup, migrations, and role
 ```powershell
 .\.venv\Scripts\python.exe manage.py runserver
 ```
+
+## Day 05 private media lifecycle
+
+`Pillow==13.0.0` is the approved runtime dependency for content validation. Install the committed locks with the commands above; do not install unpinned alternatives.
+
+- Upload accepts one actual static JPEG, PNG, or WebP per request. The server decodes and verifies content, derives the trusted MIME type, limits payloads to 10 MiB, decoded pixels to 25,000,000, and either dimension to 10,000 pixels. Filenames and client MIME declarations are not trusted.
+- Only a Draft observation owner can upload or delete; all image states consume one of five slots. Uploads create `PENDING` metadata records with server-generated canonical keys. Original evidence remains private and may contain EXIF; Day 06 derivatives must remove sensitive metadata and apply orientation handling.
+- Owners can download their own originals as attachment responses only. Downloads have approved server-controlled MIME types, safe generated filenames, `Cache-Control: private, no-store`, and `X-Content-Type-Options: nosniff`.
+- Development uses a private local `private_media` storage alias beneath local media. Testing replaces it per test. Production intentionally fails media operations until an owner-approved private object-storage backend is configured; no R2 connection or public bucket exists.
+- Image deletion removes metadata and schedules every non-empty original/derivative key in `StorageCleanupTask` in the same database transaction. A later explicit processor is required: `process_storage_cleanup --dry-run` is read-only, while `--execute --limit 20` is destructive and must run only after committed outbox work. The processor retries storage failures with 60-second exponential backoff capped at one hour, up to five automatic attempts; terminal `FAILED` and `BLOCKED` tasks are retained.
+- `reconcile_private_media --limit 100` is read-only and bounded. An unreferenced object is not automatically safe to delete because it may belong to an in-progress or uncertain transaction.
+
+Do not run destructive cleanup against existing local evidence without a separate owner safety review. Before applying `media_assets.0002`, verify the local SQLite target and take a backup; the migration has not been applied as part of this work.
 
 ## Planned functionality
 

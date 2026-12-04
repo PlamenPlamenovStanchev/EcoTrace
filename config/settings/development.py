@@ -33,3 +33,13 @@ MAILERS = {
 
 MEDIA_ROOT = BASE_DIR / 'media'
 MEDIA_URL = '/media/'
+PRIVATE_MEDIA_ROOT = MEDIA_ROOT / 'private'
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    'private_media': {
+        'BACKEND': 'apps.media_assets.storage.PrivateFileSystemStorage',
+        'OPTIONS': {'location': PRIVATE_MEDIA_ROOT},
+    },
+}

@@ -1,11 +1,33 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
-from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect
+from django.http import FileResponse, Http404, HttpResponseNotAllowed, HttpResponseRedirect
+from django.shortcuts import render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
-from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django.views import View
+from django.views.generic import (
+    CreateView,
+    DeleteView,
+    DetailView,
+    FormView,
+    ListView,
+    UpdateView,
+)
+
+from apps.media_assets.forms import ObservationImageUploadForm
+from apps.media_assets.models import ObservationImage
+from apps.media_assets.services import (
+    ObservationImageDeletionNotAllowed,
+    ObservationImageLimitReached,
+    ObservationImageStorageFailure,
+    ObservationImageUploadNotAllowed,
+    create_observation_image,
+    delete_observation_image,
+)
+from apps.media_assets.storage import PrivateMediaKeyError, private_media_storage
 
 from .forms import OBSERVATION_EDITABLE_FIELDS, ObservationCreateForm, ObservationUpdateForm
 from .models import Category, Observation
@@ -95,13 +117,161 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
         return (
             Observation.objects.filter(owner=self.request.user)
             .select_related('category')
-            .prefetch_related('tags')
+            .prefetch_related('tags', 'images')
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        images = list(self.object.images.all())
+        image_count = len(images)
         context['can_edit'] = self.object.status == Observation.Status.DRAFT
+        context['can_upload_image'] = context['can_edit'] and image_count < 5
+        context['images'] = images
+        context['image_count'] = image_count
+        context['remaining_image_slots'] = max(0, 5 - image_count)
         return context
+
+
+class ObservationImageUploadView(LoginRequiredMixin, FormView):
+    form_class = ObservationImageUploadForm
+    template_name = 'observations/observation_image_upload.html'
+
+    def get_object(self):
+        return Observation.objects.filter(
+            pk=self.kwargs['pk'],
+            owner=self.request.user,
+            status=Observation.Status.DRAFT,
+        ).first()
+
+    def dispatch(self, request, *args, **kwargs):
+        # LoginRequiredMixin cannot protect an owner-scoped query performed
+        # before super().dispatch(), so reject anonymous requests first.
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        self.observation = self.get_object()
+        if self.observation is None:
+            raise Http404('This observation is not available for image uploads.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        image_count = ObservationImage.objects.filter(observation=self.observation).count()
+        context.update(
+            {
+                'observation': self.observation,
+                'image_count': image_count,
+                'remaining_slots': max(0, 5 - image_count),
+            }
+        )
+        return context
+
+    def form_valid(self, form):
+        try:
+            image = create_observation_image(
+                observation_id=self.observation.pk,
+                owner=self.request.user,
+                uploaded_file=form.cleaned_data['image'],
+                validated_image=form.validated_image,
+            )
+        except ObservationImageUploadNotAllowed:
+            raise Http404('This observation is no longer available for image uploads.')
+        except ObservationImageLimitReached:
+            form.add_error('image', 'This observation already has the maximum of five images.')
+            return self.form_invalid(form)
+        except ObservationImageStorageFailure:
+            form.add_error(None, 'We could not save this image. Please try again.')
+            return self.form_invalid(form)
+
+        messages.success(self.request, f'Image uploaded. Processing status: {image.get_processing_status_display()}.')
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_success_url(self):
+        return reverse('observations:detail', kwargs={'pk': self.observation.pk})
+
+
+class ObservationImageOriginalView(LoginRequiredMixin, View):
+    """Stream one private original only to its observation owner."""
+
+    http_method_names = ['get', 'head', 'options']
+
+    def get_object(self):
+        return ObservationImage.objects.select_related('observation').filter(
+            pk=self.kwargs['image_pk'],
+            observation__pk=self.kwargs['pk'],
+            observation__owner=self.request.user,
+        ).first()
+
+    def get(self, request, *args, **kwargs):
+        image = self.get_object()
+        if image is None:
+            raise Http404('Image not found.')
+
+        extension = {
+            'image/jpeg': 'jpg',
+            'image/png': 'png',
+            'image/webp': 'webp',
+        }.get(image.content_type)
+        if extension is None:
+            raise Http404('Image not found.')
+
+        try:
+            stored_file = private_media_storage().open(image.original_key)
+        except (FileNotFoundError, ImproperlyConfigured, OSError, PrivateMediaKeyError):
+            # Missing/failed private storage is not a reason to reveal its key
+            # or filesystem/object-store details, and retrieval never mutates it.
+            raise Http404('Image not found.')
+
+        response = FileResponse(
+            stored_file,
+            as_attachment=True,
+            filename=f'observation-{image.observation_id}-image-{image.pk}.{extension}',
+            content_type=image.content_type,
+        )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    head = get
+
+
+class ObservationImageDeleteView(LoginRequiredMixin, View):
+    """Owner-only Draft confirmation and deletion through the media service."""
+
+    http_method_names = ['get', 'head', 'post', 'options']
+    template_name = 'observations/observation_image_confirm_delete.html'
+
+    def get_object(self):
+        return ObservationImage.objects.select_related('observation').filter(
+            pk=self.kwargs['image_pk'],
+            observation__pk=self.kwargs['pk'],
+            observation__owner=self.request.user,
+            observation__status=Observation.Status.DRAFT,
+        ).first()
+
+    def get(self, request, *args, **kwargs):
+        image = self.get_object()
+        if image is None:
+            raise Http404('Image not found.')
+        return render(request, self.template_name, {'observation': image.observation, 'image': image})
+
+    head = get
+
+    def post(self, request, *args, **kwargs):
+        try:
+            delete_observation_image(
+                observation_id=self.kwargs['pk'],
+                image_id=self.kwargs['image_pk'],
+                owner=request.user,
+            )
+        except ObservationImageDeletionNotAllowed:
+            raise Http404('Image not found.')
+        messages.success(
+            request,
+            'Image removed. Private storage cleanup has been scheduled.',
+        )
+        return HttpResponseRedirect(
+            reverse('observations:detail', kwargs={'pk': self.kwargs['pk']})
+        )
 
 
 class ObservationUpdateView(LoginRequiredMixin, UpdateView):
@@ -196,6 +366,11 @@ class ObservationDeleteView(LoginRequiredMixin, DeleteView):
         except ProtectedError:
             form.add_error(None, 'This draft cannot be deleted because protected records depend on it.')
             return self.form_invalid(form)
+        except PrivateMediaKeyError:
+            # The cascading media signal rolls the deletion transaction back.
+            # Do not expose malformed private-object metadata to the owner.
+            form.add_error(None, 'This draft cannot be deleted because its media records need attention.')
+            return self.form_invalid(form)
 
         messages.success(self.request, 'Your observation draft has been deleted.')
         return HttpResponseRedirect(self.get_success_url())
@@ -235,5 +410,7 @@ class PublicObservationDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        # Public templates receive only the allowlisted presentation mapping.
+        context.pop('observation', None)
         context['public_observation'] = public_presentation(self.object)
         return context

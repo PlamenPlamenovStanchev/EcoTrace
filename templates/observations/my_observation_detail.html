@@ -3,7 +3,30 @@
 {% block content %}
   <section class="page-heading">
     <div><p class="eyebrow">Private observation</p><h1>{{ observation.title }}</h1><p class="lead">{{ observation.get_status_display }}</p></div>
-    {% if can_edit %}<div class="action-row"><a class="button" href="{% url 'observations:edit' observation.pk %}">Edit draft</a><a class="button button-secondary" href="{% url 'observations:delete' observation.pk %}">Delete draft</a></div>{% endif %}
+    {% if can_edit %}<div class="action-row"><a class="button" href="{% url 'observations:edit' observation.pk %}">Edit draft</a>{% if can_upload_image %}<a class="button" href="{% url 'observations:image-upload' observation.pk %}">Add image</a>{% endif %}<a class="button button-secondary" href="{% url 'observations:delete' observation.pk %}">Delete draft</a></div>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Images</h2>
+    <p>{{ image_count }} of 5 image slots used. {{ remaining_image_slots }} remaining.</p>
+    {% if can_edit and not can_upload_image %}<p class="help-text">The maximum of five images has been reached.</p>{% endif %}
+    {% if images %}
+      <div class="media-gallery" aria-label="Private observation images">
+        {% for image in images %}
+          <article class="card">
+            <p class="eyebrow">{{ image.get_processing_status_display }}</p>
+            <h3>Image {{ forloop.counter }}</h3>
+            <p>{{ image.content_type|cut:"image/"|upper }}, {{ image.size|filesizeformat }}</p>
+            <p>Uploaded {{ image.created_at|date:"M j, Y, P" }}</p>
+            <p class="help-text">A safe preview will be available after processing.</p>
+            <a href="{% url 'observations:image-original' observation.pk image.pk %}">Download original image {{ forloop.counter }}</a>
+            {% if can_edit %}<p><a class="button button-danger button-small" href="{% url 'observations:image-delete' observation.pk image.pk %}">Delete image {{ forloop.counter }}</a></p>{% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="help-text">No images have been uploaded yet.</p>
+    {% endif %}
+    <p class="help-text">Original evidence files remain private. Uploaded images are pending processing.</p>
   </section>
   <section class="card observation-detail">
     <dl class="profile-list">

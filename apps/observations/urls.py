@@ -5,6 +5,9 @@ from .views import (
     MyObservationListView,
     ObservationCreateView,
     ObservationDeleteView,
+    ObservationImageUploadView,
+    ObservationImageOriginalView,
+    ObservationImageDeleteView,
     ObservationUpdateView,
     PublicObservationDetailView,
     PublicObservationListView,
@@ -20,5 +23,16 @@ urlpatterns = [
     path('my/<int:pk>/', MyObservationDetailView.as_view(), name='detail'),
     path('my/<int:pk>/edit/', ObservationUpdateView.as_view(), name='edit'),
     path('my/<int:pk>/delete/', ObservationDeleteView.as_view(), name='delete'),
+    path('my/<int:pk>/images/upload/', ObservationImageUploadView.as_view(), name='image-upload'),
+    path(
+        'my/<int:pk>/images/<int:image_pk>/original/',
+        ObservationImageOriginalView.as_view(),
+        name='image-original',
+    ),
+    path(
+        'my/<int:pk>/images/<int:image_pk>/delete/',
+        ObservationImageDeleteView.as_view(),
+        name='image-delete',
+    ),
     path('<int:pk>/', PublicObservationDetailView.as_view(), name='public-detail'),
 ]

@@ -13,6 +13,10 @@
 | ADR-009 | No executable CI workflow until real checks exist | Accepted plan | Avoids fake green CI and premature dependencies |
 | ADR-010 | OpenRouter integration remains P2 and isolated | Accepted plan | Cannot affect verification workflow and requires separate authorization |
 | ADR-011 | Owner-maintained internal engineering workflow | Accepted | Task mode governs implementation, review, or documentation work; official assessment rules and recorded clarification remain authoritative, and generated artifacts require human verification and owner acceptance. Internal instructions are intentionally excluded from public documentation. |
+| ADR-012 | Private media uses Django's named storage alias, not public media URLs | Owner-verified Day 05 | `private_media` works with local private filesystem storage in development/test and fails safely in production until an approved R2-compatible backend exists. Function-scoped pytest roots prevent test-order contamination. |
+| ADR-013 | Upload records use server-generated canonical keys and Pillow validation | Owner-verified Day 05 | Actual JPEG/PNG/WebP decoding, static-image limits, server-derived MIME/size, and private originals prevent filename/MIME spoofing and avoid `ImageField` path coupling. Canonical fixtures cover normal cascade paths. |
+| ADR-014 | Metadata deletion schedules durable outbox cleanup before physical deletion | Owner-verified Day 05 | `StorageCleanupTask` is persisted atomically with image/cascade metadata deletion. Explicit post-commit processing is idempotent and retryable; reconciliation is report-only. The cleanup guard has no pytest-specific production bypass. |
+| ADR-015 | Cleanup remains a single-processor maintenance operation pending Day 06 | Accepted implementation boundary | Multiple workers, Celery, Redis, R2, and PostgreSQL concurrency guarantees require separate dependency and physical-concurrency evidence. |
 
 ## Secret remediation checklist
 
