@@ -78,6 +78,7 @@ input:disabled, textarea:disabled { background: #e9eeeb; color: #3e5149; cursor:
 .observation-list { display: grid; gap: 1rem; }
 .media-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 1rem; }
 .media-gallery .card { box-shadow: none; }
+.gallery-preview { display: block; width: 100%; height: auto; max-height: 20rem; object-fit: contain; border-radius: .4rem; background: #edf2ef; }
 .observation-summary h2 { margin-top: 0; }
 .observation-summary dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
 .observation-summary dt { color: var(--muted-ink); font-weight: 700; }

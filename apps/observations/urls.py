@@ -7,6 +7,7 @@ from .views import (
     ObservationDeleteView,
     ObservationImageUploadView,
     ObservationImageOriginalView,
+    ObservationImageDerivativeView,
     ObservationImageDeleteView,
     ObservationUpdateView,
     PublicObservationDetailView,
@@ -33,6 +34,11 @@ urlpatterns = [
         'my/<int:pk>/images/<int:image_pk>/delete/',
         ObservationImageDeleteView.as_view(),
         name='image-delete',
+    ),
+    path(
+        'my/<int:pk>/images/<int:image_pk>/<str:variant>/',
+        ObservationImageDerivativeView.as_view(),
+        name='image-derivative',
     ),
     path('<int:pk>/', PublicObservationDetailView.as_view(), name='public-detail'),
 ]

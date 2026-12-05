@@ -74,16 +74,17 @@ Cross-app calls use stable model identifiers, selectors or explicit services. `n
 
 ## Settings architecture
 
-Implemented modules are `config.settings.base`, `development`, `testing`, and `production`. `DJANGO_SETTINGS_MODULE` selects the environment; local owner startup defaults to `config.settings.development`, never an implicit production fallback.
+Implemented modules are `config.settings.base`, `development`, `testing`, `development_postgres`, and `production`. `DJANGO_SETTINGS_MODULE` selects the environment; local owner startup defaults to `config.settings.development`, never an implicit production fallback.
 
 | Module | Responsibility |
 |---|---|
 | `base.py` | Installed apps, middleware, templates, internationalization, shared validation, default local filesystem storage and environment parsing primitives |
 | `development.py` | Debug-safe local defaults, console email, local static paths, and an application-controlled private filesystem storage alias; no cloud credentials required |
 | `testing.py` | Isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and temporary private-media fallback; pytest supplies a unique private filesystem root per storage-dependent test and does not load `.env` |
+| `development_postgres.py` | Explicit opt-in local PostgreSQL integration profile; reads only `.local/compose.dev.env`, permits only loopback host connections, and uses `media/private-postgres/` |
 | `production.py` | Required environment variables, `DEBUG=False`, allowed hosts, secure cookies, HTTPS/CSRF settings, PostgreSQL/Neon boundary, WhiteNoise, and an unavailable private-media backend until approved object storage is configured |
 
-Production does not fall back to public or ephemeral media storage: private-media operations fail safely until a future approved R2-compatible backend is configured. No Celery worker, Redis broker, Docker worker, R2 bucket, or cloud connection is implemented.
+Production does not fall back to public or ephemeral media storage: private-media operations fail safely until a future approved R2-compatible backend is configured. `compose.dev.yaml` supplies local PostgreSQL and Redis plus an explicitly selected `worker` profile. The Linux worker uses only Compose service names (`postgres`, `redis`) and mounts the same private-media directory as Windows PostgreSQL development; Windows uses loopback ports. Celery routes the smoke, image-processing, and bounded cleanup tasks to `ecotrace`; only the latter two operate on media. Automatic upload dispatch is post-commit and only enabled by the explicit PostgreSQL profile. Notifications and production scheduling remain unimplemented.
 
 ## Day 05 private-media lifecycle
 
@@ -91,9 +92,9 @@ The named `private_media` storage alias is the only application storage boundary
 
 Pillow validates actual static JPEG/PNG/WebP data before upload metadata is persisted. Originals are owner-only evidence downloads, streamed as attachments with no-store/nosniff headers; public templates never receive original URLs or raw storage keys. The private gallery displays only metadata and state (`PENDING`, `PROCESSING`, `READY`, `FAILED`) until verified derivatives exist.
 
-Deleting image metadata schedules `StorageCleanupTask` records for distinct non-empty keys in the same transaction. The outbox survives cascade deletion and has no foreign key to the deleted image. The explicit processor may run only after commit, checks all current image key columns before deleting, treats missing objects idempotently, retries unavailable storage with bounded backoff, and retains `FAILED`/`BLOCKED` tasks. Reconciliation is bounded and read-only. SQLite tests do not establish PostgreSQL locking or multiple-worker safety.
+Deleting image metadata schedules `StorageCleanupTask` records for distinct non-empty keys in the same transaction. The outbox survives cascade deletion and has no foreign key to the deleted image. Image processing claims have UUID tokens and 120-second leases; each attempt creates two durable `RESERVED` derivative records before storage I/O. READY publication consumes only the matching reservations under lock. Expired reservations wait a five-minute grace period before recovery can atomically convert unreferenced keys to ordinary pending cleanup. The bounded processor may run only after commit, checks all current image key columns before deleting, treats missing objects idempotently, retries unavailable storage with bounded backoff, and retains `FAILED`/`BLOCKED` tasks. Reconciliation is bounded and read-only.
 
-Day 06 may add Celery only after approved dependency review. A worker must recheck image and parent existence, coordinate consistently with upload/deletion, prevent retired-key reuse, handle partial derivatives and crashes, strip EXIF/GPS from derivatives, apply orientation, and preserve the single-cleanup-processor restriction until real PostgreSQL concurrency verification succeeds. Remaining Day 04 timezone round-trip/precision coverage and deployment request limits/throttling also remain release obligations.
+The worker rechecks image ownership and parent existence, prevents retired-key reuse, handles partial derivatives conservatively, strips copied metadata, and applies orientation. Owner evidence covers real PostgreSQL claim/publication and cleanup-claim concurrency tests, but a database lease is not storage-level fencing: an obsolete worker can still write late. Attempt-specific keys, durable reservations, and reconciliation make such objects discoverable; they do not provide exactly-once delivery. No automatic scheduler exists, so cleanup remains manually invoked. Remaining release obligations include production request limits/throttling, cloud storage, and deployment.
 
 Google OAuth is optional and enabled only when its client variables are provided. OpenRouter is P2, disabled by default, feature-flagged, isolated from verification decisions, and unavailable without explicit authorization.
 

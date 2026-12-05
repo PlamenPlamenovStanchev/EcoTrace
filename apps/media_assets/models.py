@@ -2,7 +2,9 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from uuid import UUID
 from django.utils import timezone
+from uuid import uuid4
 
 
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
@@ -39,6 +41,8 @@ class ObservationImage(models.Model):
         default=ProcessingStatus.PENDING,
     )
     safe_error = models.TextField(max_length=500, blank=True)
+    processing_token = models.UUIDField(null=True, blank=True, editable=False)
+    processing_lease_expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -62,6 +66,10 @@ class ObservationImage(models.Model):
             models.Index(
                 fields=('processing_status', 'created_at'),
                 name='image_status_created_idx',
+            ),
+            models.Index(
+                fields=('processing_status', 'processing_lease_expires_at'),
+                name='image_status_lease_idx',
             ),
         ]
 
@@ -94,6 +102,7 @@ class StorageCleanupTask(models.Model):
     """Durable, private-object cleanup work retained after image deletion."""
 
     class Status(models.TextChoices):
+        RESERVED = 'reserved', 'Reserved'
         PENDING = 'pending', 'Pending'
         PROCESSING = 'processing', 'Processing'
         COMPLETED = 'completed', 'Completed'
@@ -111,6 +120,9 @@ class StorageCleanupTask(models.Model):
     claimed_at = models.DateTimeField(null=True, blank=True)
     safe_error = models.CharField(max_length=200, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    reservation_token = models.UUIDField(null=True, blank=True)
+    reservation_expires_at = models.DateTimeField(null=True, blank=True)
+    reservation_image_id = models.BigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -121,11 +133,19 @@ class StorageCleanupTask(models.Model):
                 fields=('status', 'next_attempt_at'),
                 name='cleanup_status_attempt_idx',
             ),
+            models.Index(fields=('status', 'reservation_expires_at'), name='cleanup_status_reserve_idx'),
         ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(attempt_count__gte=0),
                 name='cleanup_attempt_count_valid',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status='reserved', reservation_token__isnull=False, reservation_expires_at__isnull=False, reservation_image_id__isnull=False)
+                    | (~Q(status='reserved') & Q(reservation_token__isnull=True, reservation_expires_at__isnull=True, reservation_image_id__isnull=True))
+                ),
+                name='cleanup_reservation_metadata_valid',
             ),
         ]
 
@@ -140,6 +160,11 @@ class StorageCleanupTask(models.Model):
             validate_private_media_key(self.storage_key)
         except PrivateMediaKeyError as error:
             raise ValidationError({'storage_key': 'Storage cleanup key is invalid.'}) from error
+        metadata = (self.reservation_token, self.reservation_expires_at, self.reservation_image_id)
+        if self.status == self.Status.RESERVED and any(value is None for value in metadata):
+            raise ValidationError('Reserved cleanup tasks require complete reservation metadata.')
+        if self.status != self.Status.RESERVED and any(value is not None for value in metadata):
+            raise ValidationError('Ordinary cleanup tasks cannot carry reservation metadata.')
 
     def save(self, *args, **kwargs):
         self.clean()

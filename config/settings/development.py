@@ -43,3 +43,8 @@ STORAGES = {
         'OPTIONS': {'location': PRIVATE_MEDIA_ROOT},
     },
 }
+
+# The default Windows SQLite workflow neither requires Redis nor a worker.
+CELERY_BROKER_URL = 'memory://'
+CELERY_RESULT_BACKEND = 'cache+memory://'
+CELERY_TASK_ALWAYS_EAGER = False

@@ -1,0 +1,70 @@
+name: ecotrace-dev
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: ${ECOTRACE_POSTGRES_DB:?Set ECOTRACE_POSTGRES_DB in the selected env file.}
+      POSTGRES_USER: ${ECOTRACE_POSTGRES_USER:?Set ECOTRACE_POSTGRES_USER in the selected env file.}
+      POSTGRES_PASSWORD: ${ECOTRACE_POSTGRES_PASSWORD:?Set ECOTRACE_POSTGRES_PASSWORD in the selected env file.}
+    ports:
+      - "127.0.0.1:${ECOTRACE_POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - ecotrace_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecotrace_dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7.4.12-bookworm
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "127.0.0.1:${ECOTRACE_REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - ecotrace_redis_data:/data
+    networks:
+      - ecotrace_dev
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development_worker
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in the selected env file.}
+      ECOTRACE_POSTGRES_DB: ${ECOTRACE_POSTGRES_DB:?Set ECOTRACE_POSTGRES_DB in the selected env file.}
+      ECOTRACE_POSTGRES_USER: ${ECOTRACE_POSTGRES_USER:?Set ECOTRACE_POSTGRES_USER in the selected env file.}
+      ECOTRACE_POSTGRES_PASSWORD: ${ECOTRACE_POSTGRES_PASSWORD:?Set ECOTRACE_POSTGRES_PASSWORD in the selected env file.}
+      ECOTRACE_POSTGRES_HOST: postgres
+      ECOTRACE_REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./media/private-postgres:/app/media/private-postgres
+    networks:
+      - ecotrace_dev
+    init: true
+    stop_grace_period: 30s
+
+volumes:
+  ecotrace_postgres_data:
+  ecotrace_redis_data:
+
+networks:
+  ecotrace_dev:
+    driver: bridge

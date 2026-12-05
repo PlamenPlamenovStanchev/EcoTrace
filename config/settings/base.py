@@ -117,6 +117,27 @@ STATICFILES_DIRS = [
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Celery security and execution defaults. Environment-specific settings select
+# a broker only where asynchronous execution is explicitly enabled.
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TIMEZONE = 'UTC'
+CELERY_ENABLE_UTC = True
+CELERY_TASK_DEFAULT_QUEUE = 'ecotrace'
+CELERY_TASK_ROUTES = {
+    'ecotrace.core.smoke': {'queue': 'ecotrace'},
+    'ecotrace.media.process_image': {'queue': 'ecotrace'},
+    'ecotrace.media.cleanup': {'queue': 'ecotrace'},
+}
+CELERY_TASK_TIME_LIMIT = 60
+CELERY_TASK_SOFT_TIME_LIMIT = 45
+CELERY_BROKER_CONNECTION_TIMEOUT = 5
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = False
+CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
+CELERY_RESULT_EXPIRES = 300
+CELERY_PROCESSING_DISPATCH_ENABLED = False
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

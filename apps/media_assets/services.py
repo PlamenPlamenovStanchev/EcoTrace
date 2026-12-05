@@ -6,6 +6,7 @@ import logging
 from datetime import timedelta
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.conf import settings
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -31,6 +32,8 @@ MAX_CLEANUP_ATTEMPTS = 5
 CLEANUP_INITIAL_RETRY_SECONDS = 60
 CLEANUP_MAX_RETRY_SECONDS = 3600
 CLEANUP_CLAIM_SECONDS = 300
+RESERVATION_RECOVERY_GRACE_SECONDS = 300
+PROCESSING_REDISPATCH_LIMIT = 20
 
 
 class ObservationImageUploadError(Exception):
@@ -51,6 +54,53 @@ class ObservationImageStorageFailure(ObservationImageUploadError):
 
 class ObservationImageDeletionNotAllowed(Exception):
     pass
+
+
+def _publish_image_processing(image_id, *, publisher=None):
+    """Publish an identifier-only processing task without changing image state."""
+    if not settings.CELERY_PROCESSING_DISPATCH_ENABLED:
+        return False
+    if publisher is None:
+        from .tasks import process_image_task
+
+        publisher = process_image_task.delay
+    try:
+        publisher(image_id)
+    except Exception:
+        logger.warning('Image-processing publication failed; image remains pending.', exc_info=True)
+        return False
+    return True
+
+
+def dispatch_image_processing_on_commit(image_id, *, using='default', publisher=None):
+    """Publish only after the image transaction commits successfully."""
+    if not settings.CELERY_PROCESSING_DISPATCH_ENABLED:
+        return
+    transaction.on_commit(
+        lambda: _publish_image_processing(image_id, publisher=publisher),
+        using=using,
+    )
+
+
+def redispatch_pending_image_processing(*, limit=PROCESSING_REDISPATCH_LIMIT, using='default', publisher=None):
+    """Boundedly republish unchanged PENDING rows after broker unavailability."""
+    if limit < 1 or not settings.CELERY_PROCESSING_DISPATCH_ENABLED:
+        return {'dispatched': 0, 'failed': 0}
+    with transaction.atomic(using=using):
+        image_ids = list(
+            ObservationImage.objects.using(using)
+            .select_for_update()
+            .filter(processing_status=ObservationImage.ProcessingStatus.PENDING)
+            .order_by('pk')
+            .values_list('pk', flat=True)[:limit]
+        )
+    summary = {'dispatched': 0, 'failed': 0}
+    for image_id in image_ids:
+        if _publish_image_processing(image_id, publisher=publisher):
+            summary['dispatched'] += 1
+        else:
+            summary['failed'] += 1
+    return summary
 
 
 def _cleanup_saved_object(storage, key: str) -> None:
@@ -170,6 +220,118 @@ def _references_storage_key(storage_key, *, using):
         | Q(optimized_key=storage_key)
         | Q(thumbnail_key=storage_key)
     ).exists()
+
+
+def _recover_expired_reservation(*, task_id, using, now, dry_run):
+    """Convert one demonstrably abandoned reservation into ordinary cleanup.
+
+    The lock order is image first, followed by every reservation for that
+    image/token in storage-key order.  Deleted images have no row to lock, so
+    their remaining durable reservation evidence is locked directly.
+    """
+    with transaction.atomic(using=using):
+        candidate = StorageCleanupTask.objects.using(using).filter(pk=task_id).first()
+        if candidate is None or candidate.status != StorageCleanupTask.Status.RESERVED:
+            return 'deferred'
+
+        image = None
+        if candidate.reservation_image_id is not None:
+            image = (
+                ObservationImage.objects.using(using)
+                .select_for_update()
+                .filter(pk=candidate.reservation_image_id)
+                .first()
+            )
+
+        reservations = list(
+            StorageCleanupTask.objects.using(using)
+            .select_for_update()
+            .filter(
+                reservation_image_id=candidate.reservation_image_id,
+                reservation_token=candidate.reservation_token,
+                status=StorageCleanupTask.Status.RESERVED,
+            )
+            .order_by('storage_key')
+        )
+        task = next((item for item in reservations if item.pk == task_id), None)
+        if task is None:
+            return 'deferred'
+
+        recovery_cutoff = now - timedelta(seconds=RESERVATION_RECOVERY_GRACE_SECONDS)
+        if task.reservation_expires_at is None or task.reservation_expires_at > recovery_cutoff:
+            return 'deferred'
+
+        if (
+            image is not None
+            and image.processing_status == ObservationImage.ProcessingStatus.PROCESSING
+            and image.processing_token == task.reservation_token
+            and image.processing_lease_expires_at is not None
+            and image.processing_lease_expires_at > now
+        ):
+            return 'protected'
+
+        # Recheck every image key while the relevant image/reservations remain
+        # locked. Cleanup itself repeats this guard immediately before delete.
+        if _references_storage_key(task.storage_key, using=using):
+            return 'protected'
+
+        if dry_run:
+            return 'recovered'
+
+        task.status = StorageCleanupTask.Status.PENDING
+        task.reservation_token = None
+        task.reservation_expires_at = None
+        task.reservation_image_id = None
+        task.next_attempt_at = now
+        task.claimed_at = None
+        task.safe_error = 'reservation_expired'
+        task.save(
+            using=using,
+            update_fields=(
+                'status',
+                'reservation_token',
+                'reservation_expires_at',
+                'reservation_image_id',
+                'next_attempt_at',
+                'claimed_at',
+                'safe_error',
+                'updated_at',
+            ),
+        )
+        return 'recovered'
+
+
+def recover_expired_processing_reservations(*, limit=20, using='default', dry_run=False, now=None):
+    """Make safely abandoned derivative reservations eligible for cleanup.
+
+    This function is deliberately database-only. It never calls storage; the
+    normal cleanup processor remains responsible for deletion and repeats its
+    live-reference guard. A stale worker can still write after its lease, so
+    reconciliation remains the explicit detection path for late objects.
+    """
+    if limit < 1:
+        return {'recovered': 0, 'protected': 0, 'deferred': 0}
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=RESERVATION_RECOVERY_GRACE_SECONDS)
+    candidate_ids = list(
+        StorageCleanupTask.objects.using(using)
+        .filter(
+            status=StorageCleanupTask.Status.RESERVED,
+            reservation_expires_at__lte=cutoff,
+        )
+        .order_by('reservation_image_id', 'reservation_token', 'storage_key', 'pk')
+        .values_list('pk', flat=True)[:limit]
+    )
+    summary = {'recovered': 0, 'protected': 0, 'deferred': 0}
+    for task_id in candidate_ids:
+        outcome = _recover_expired_reservation(
+            task_id=task_id,
+            using=using,
+            now=now,
+            dry_run=dry_run,
+        )
+        summary[outcome] += 1
+    return summary
 
 
 def _retry_delay(attempt_count):
@@ -305,6 +467,7 @@ def reconcile_private_media(*, limit=100, using='default'):
         'referenced': 0,
         'unreferenced': 0,
         'scheduled': 0,
+        'late_write_candidates': 0,
         'malformed': 0,
         'missing_references': 0,
         'unavailable': False,
@@ -323,12 +486,21 @@ def reconcile_private_media(*, limit=100, using='default'):
         except PrivateMediaKeyError:
             summary['malformed'] += 1
             continue
-        if _references_storage_key(storage_key, using=using):
+        referenced = _references_storage_key(storage_key, using=using)
+        if referenced:
             summary['referenced'] += 1
         else:
             summary['unreferenced'] += 1
-        if StorageCleanupTask.objects.using(using).filter(storage_key=storage_key).exists():
+        cleanup_tasks = StorageCleanupTask.objects.using(using).filter(storage_key=storage_key)
+        if cleanup_tasks.exists():
             summary['scheduled'] += 1
+        if not referenced and cleanup_tasks.filter(
+            status=StorageCleanupTask.Status.COMPLETED
+        ).exists():
+            # A stale writer can create an object after a missing-object cleanup
+            # completed. Reconciliation reports the bounded candidate; it does
+            # not make destructive storage decisions on its own.
+            summary['late_write_candidates'] += 1
 
     checked = 0
     images = ObservationImage.objects.using(using).order_by('pk').iterator()

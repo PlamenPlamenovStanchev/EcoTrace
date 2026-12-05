@@ -17,7 +17,12 @@
             <h3>Image {{ forloop.counter }}</h3>
             <p>{{ image.content_type|cut:"image/"|upper }}, {{ image.size|filesizeformat }}</p>
             <p>Uploaded {{ image.created_at|date:"M j, Y, P" }}</p>
-            <p class="help-text">A safe preview will be available after processing.</p>
+            {% if image.processing_status == 'ready' %}
+              <img class="gallery-preview" src="{% url 'observations:image-derivative' observation.pk image.pk 'optimized' %}" alt="Processed preview for image {{ forloop.counter }}">
+              <p><a href="{% url 'observations:image-derivative' observation.pk image.pk 'thumbnail' %}">Open thumbnail</a></p>
+            {% else %}
+              <p class="help-text">A safe preview will be available after processing.</p>
+            {% endif %}
             <a href="{% url 'observations:image-original' observation.pk image.pk %}">Download original image {{ forloop.counter }}</a>
             {% if can_edit %}<p><a class="button button-danger button-small" href="{% url 'observations:image-delete' observation.pk image.pk %}">Delete image {{ forloop.counter }}</a></p>{% endif %}
           </article>
@@ -42,4 +47,7 @@
   </section>
   <p class="help-text">Submission and verification actions will be available in a later workflow.</p>
   <p><a href="{% url 'observations:my-list' %}">Back to my observations</a></p>
+{% endblock %}
+{% block extra_scripts %}
+  {% if has_processing_images %}<script>window.setTimeout(function () { window.location.reload(); }, 10000);</script>{% endif %}
 {% endblock %}

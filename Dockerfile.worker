@@ -1,0 +1,21 @@
+FROM python:3.13-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+RUN groupadd --gid 10001 ecotrace \
+    && useradd --uid 10001 --gid ecotrace --create-home --shell /usr/sbin/nologin ecotrace
+
+COPY requirements.txt ./
+RUN pip install --requirement requirements.txt
+
+COPY --chown=ecotrace:ecotrace apps ./apps
+COPY --chown=ecotrace:ecotrace config ./config
+COPY --chown=ecotrace:ecotrace manage.py ./
+
+USER ecotrace
+
+CMD ["celery", "-A", "config", "worker", "--loglevel=INFO", "--queues=ecotrace", "--concurrency=1", "--hostname=ecotrace-worker@%h"]

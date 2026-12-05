@@ -45,3 +45,9 @@ STORAGES = {
         'OPTIONS': {'location': PRIVATE_MEDIA_ROOT},
     },
 }
+
+# Unit tests execute locally and never contact Redis or another broker.
+CELERY_BROKER_URL = 'memory://'
+CELERY_RESULT_BACKEND = 'cache+memory://'
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True

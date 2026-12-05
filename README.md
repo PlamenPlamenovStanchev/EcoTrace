@@ -8,13 +8,13 @@ EcoTrace is a planned citizen environmental-monitoring platform. It will allow o
 
 ## Current status
 
-EcoTrace has seven registered Django applications, eleven domain models, and one non-domain infrastructure model (`StorageCleanupTask`). The six accepted initial migrations are preserved. An owner-generated, not-yet-owner-applied `media_assets.0002_storagecleanuptask` migration adds only the cleanup outbox.
+EcoTrace has seven registered Django applications, eleven domain models, and one non-domain infrastructure model (`StorageCleanupTask`). The Day 06 `media_assets.0003_processing_ownership` and `0004_processing_reservations` migrations are owner-applied to the dedicated local PostgreSQL database; existing SQLite data was not copied or changed by that work.
 
 Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden public observation presentation. Day 05 implements private local observation-image storage, actual Pillow-backed JPEG/PNG/WebP validation, owner/Draft-only upload and deletion, owner-only attachment download, a metadata-only private gallery, and durable cleanup scheduling. Private originals are never exposed through media URLs or public templates.
 
-The Day 05 quality gate is owner-confirmed: **301 passed, zero failed** in 153.54 seconds, a net increase of 95 passing tests over the accepted 206-test Day 04 baseline. This closes the three final T05 regressions: legacy-key rollback transaction handling, per-test reconciliation isolation, and canonical cascade-fixture coverage. `pip check`, development/testing system checks, migration-drift checks, and `git diff --check` were also owner-confirmed. Pillow 13.0.0 plus JPEG/PNG/WebP codec support are verified.
+The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
 
-Not yet implemented: image processing/derivatives, Celery/Redis, R2 integration, expert workflow access to originals, REST API, React islands, CI, cloud deployment, and verification workflows.
+Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, expert workflow access to originals, REST API, React islands, CI, and verification workflows remain pending.
 
 ## Approved architecture
 
@@ -22,8 +22,8 @@ EcoTrace is planned as a modular Django monolith. Django Templates remain the pr
 
 - Django applications live under `apps/`.
 - `apps.core` provides the initial core application and retains the Django app label `core`.
-- Settings use `config.settings.development`, `testing`, and `production` modules built on `base`.
-- Development uses local SQLite. PostgreSQL, Redis, Celery, Neon, Cloudflare R2, Google OAuth, and OpenRouter remain later milestones.
+- Settings use `config.settings.development`, `testing`, `development_postgres`, and `production` modules built on `base`.
+- Default development uses local SQLite. An explicit PostgreSQL/Redis Docker profile and Linux Celery worker exist; Neon, Cloudflare R2, Google OAuth, and OpenRouter remain later milestones.
 - Heroku is the preferred deployment provider; Render is the alternative. Neither is configured.
 
 See the architecture and decision records in `docs/` for planned boundaries and operational constraints.
@@ -55,7 +55,7 @@ The committed dependency locks are generated from `requirements.in` and `require
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-Linux compatibility of Windows-generated locks must be verified before introducing the Docker worker or deployment.
+`psycopg[binary]==3.3.9` is the approved PostgreSQL driver input. Recompile locks on the target platform before introducing the Docker worker: Windows and Linux select different binary wheels.
 
 ## Local environment setup
 
@@ -105,6 +105,30 @@ After confirming the selected development database is the intended local SQLite 
 
 Testing settings use isolated in-memory SQLite, `DEBUG=False`, locmem mail/cache, and a temporary media fallback. Pytest additionally overrides the `private_media` storage alias to a unique `tmp_path` root per test, which clears Django's storage-handler cache through the settings-change signal. Tests do not load the real `.env`.
 
+## Optional PostgreSQL and Redis integration foundation
+
+SQLite remains the default development and pytest workflow. PostgreSQL is an explicit opt-in integration profile; it neither reads `DATABASE_URL` nor permits a non-loopback database host.
+
+```powershell
+Copy-Item compose.dev.env.example .local/compose.dev.env
+# Edit only .local/compose.dev.env with local development values.
+docker compose --env-file .local/compose.dev.env -f compose.dev.yaml config --quiet
+docker compose --env-file .local/compose.dev.env -f compose.dev.yaml up -d postgres redis
+```
+
+`compose.dev.yaml` defines only loopback-bound PostgreSQL (`127.0.0.1:5433`) and Redis (`127.0.0.1:6380`) services, their named volumes, and the `ecotrace_dev` network. It never consumes root `.env`. `config.settings.development_postgres` reads the selected `.local/compose.dev.env`, uses the dedicated `ecotrace_dev` database, and stores private objects beneath ignored `media/private-postgres/`, separate from SQLite development media.
+
+Do not migrate this database until the owner has reviewed the target. After explicit approval, inspect first and then run:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py showmigrations --plan --settings=config.settings.development_postgres
+.\.venv\Scripts\python.exe manage.py migrate --settings=config.settings.development_postgres
+.\.venv\Scripts\python.exe manage.py bootstrap_roles --settings=config.settings.development_postgres
+.\.venv\Scripts\python.exe manage.py bootstrap_categories --settings=config.settings.development_postgres
+```
+
+The Linux Celery worker uses `postgres:5432` and `redis:6379` on `ecotrace_dev`, while the Windows Django process uses the loopback values above. Both map the same underlying `media/private-postgres` directory at their respective private-media roots; this non-root shared-storage contract is owner-verified locally.
+
 ## Available routes
 
 | Route | Availability | Current purpose |
@@ -141,14 +165,14 @@ Start the local development server after environment setup, migrations, and role
 `Pillow==13.0.0` is the approved runtime dependency for content validation. Install the committed locks with the commands above; do not install unpinned alternatives.
 
 - Upload accepts one actual static JPEG, PNG, or WebP per request. The server decodes and verifies content, derives the trusted MIME type, limits payloads to 10 MiB, decoded pixels to 25,000,000, and either dimension to 10,000 pixels. Filenames and client MIME declarations are not trusted.
-- Only a Draft observation owner can upload or delete; all image states consume one of five slots. Uploads create `PENDING` metadata records with server-generated canonical keys. Original evidence remains private and may contain EXIF; Day 06 derivatives must remove sensitive metadata and apply orientation handling.
+- Only a Draft observation owner can upload or delete; all image states consume one of five slots. Uploads create `PENDING` metadata records with server-generated canonical keys and publish identifier-only processing after commit in the PostgreSQL profile. Original evidence remains private and may contain EXIF; generated derivatives apply orientation handling and omit copied metadata.
 - Owners can download their own originals as attachment responses only. Downloads have approved server-controlled MIME types, safe generated filenames, `Cache-Control: private, no-store`, and `X-Content-Type-Options: nosniff`.
 - Development uses a private local `private_media` storage alias beneath local media. Testing replaces it per test. Production intentionally fails media operations until an owner-approved private object-storage backend is configured; no R2 connection or public bucket exists.
-- Image deletion removes metadata and schedules every non-empty original/derivative key in `StorageCleanupTask` in the same database transaction. A later explicit processor is required: `process_storage_cleanup --dry-run` is read-only, while `--execute --limit 20` is destructive and must run only after committed outbox work. The processor retries storage failures with 60-second exponential backoff capped at one hour, up to five automatic attempts; terminal `FAILED` and `BLOCKED` tasks are retained.
+- Image deletion removes metadata and schedules every non-empty original/derivative key in `StorageCleanupTask` in the same database transaction. Processing leases use attempt-specific, durable `RESERVED` cleanup records; an expired reservation receives a five-minute recovery grace period before it can become ordinary cleanup work. The bounded `ecotrace.media.cleanup` task reuses the existing processor, which retries storage failures with 60-second exponential backoff capped at one hour, up to five automatic attempts; terminal `FAILED` and `BLOCKED` tasks are retained.
 - `reconcile_private_media --limit 100` is read-only and bounded. An unreferenced object is not automatically safe to delete because it may belong to an in-progress or uncertain transaction.
 
-Do not run destructive cleanup against existing local evidence without a separate owner safety review. Before applying `media_assets.0002`, verify the local SQLite target and take a backup; the migration has not been applied as part of this work.
+Do not run destructive cleanup against existing local evidence without a separate owner safety review. `media_assets.0002` has been applied to the existing SQLite database after an owner-created backup.
 
 ## Planned functionality
 
-Future owner-approved work includes owner-managed CRUD, verification workflows, media processing, DRF API endpoints, React islands, Celery/Redis processing, CI, and deployment. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes further owner-managed CRUD, verification workflows, DRF API endpoints, React islands, CI, cloud storage, production scheduling, and deployment. Each feature remains planned until actual implementation evidence exists.

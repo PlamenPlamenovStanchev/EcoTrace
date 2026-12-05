@@ -26,6 +26,7 @@ from apps.media_assets.services import (
     ObservationImageUploadNotAllowed,
     create_observation_image,
     delete_observation_image,
+    dispatch_image_processing_on_commit,
 )
 from apps.media_assets.storage import PrivateMediaKeyError, private_media_storage
 
@@ -129,6 +130,13 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
         context['images'] = images
         context['image_count'] = image_count
         context['remaining_image_slots'] = max(0, 5 - image_count)
+        context['has_processing_images'] = any(
+            image.processing_status in {
+                ObservationImage.ProcessingStatus.PENDING,
+                ObservationImage.ProcessingStatus.PROCESSING,
+            }
+            for image in images
+        )
         return context
 
 
@@ -183,6 +191,7 @@ class ObservationImageUploadView(LoginRequiredMixin, FormView):
             return self.form_invalid(form)
 
         messages.success(self.request, f'Image uploaded. Processing status: {image.get_processing_status_display()}.')
+        dispatch_image_processing_on_commit(image.pk)
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -227,6 +236,41 @@ class ObservationImageOriginalView(LoginRequiredMixin, View):
             filename=f'observation-{image.observation_id}-image-{image.pk}.{extension}',
             content_type=image.content_type,
         )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    head = get
+
+
+class ObservationImageDerivativeView(LoginRequiredMixin, View):
+    """Stream a READY derivative only to its observation owner."""
+
+    http_method_names = ['get', 'head', 'options']
+
+    def get_object(self):
+        return ObservationImage.objects.select_related('observation').filter(
+            pk=self.kwargs['image_pk'],
+            observation__pk=self.kwargs['pk'],
+            observation__owner=self.request.user,
+            processing_status=ObservationImage.ProcessingStatus.READY,
+        ).first()
+
+    def get(self, request, *args, **kwargs):
+        image = self.get_object()
+        if image is None:
+            raise Http404('Image preview not found.')
+        key = {
+            'optimized': image.optimized_key,
+            'thumbnail': image.thumbnail_key,
+        }.get(self.kwargs['variant'])
+        if not key:
+            raise Http404('Image preview not found.')
+        try:
+            stored_file = private_media_storage().open(key)
+        except (FileNotFoundError, ImproperlyConfigured, OSError, PrivateMediaKeyError):
+            raise Http404('Image preview not found.')
+        response = FileResponse(stored_file, content_type=image.content_type)
         response['Cache-Control'] = 'private, no-store'
         response['X-Content-Type-Options'] = 'nosniff'
         return response
