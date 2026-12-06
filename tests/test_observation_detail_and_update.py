@@ -100,7 +100,7 @@ def test_foreign_and_missing_private_observations_return_404(client, owner, expe
     assert observation.title == 'River condition'
 
 
-@pytest.mark.parametrize('status', [choice for choice, _ in Observation.Status.choices if choice != Observation.Status.DRAFT])
+@pytest.mark.parametrize('status', [choice for choice, _ in Observation.Status.choices if choice not in {Observation.Status.DRAFT, Observation.Status.NEEDS_INFO}])
 def test_non_draft_observations_cannot_be_edited(client, owner, observation, status):
     observation.status = status
     observation.save(update_fields={'status'})

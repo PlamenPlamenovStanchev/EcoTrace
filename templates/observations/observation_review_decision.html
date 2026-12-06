@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block title %}Record decision | EcoTrace{% endblock %}
+{% block content %}<section class="page-heading"><div><p class="eyebrow">Expert review</p><h1>Record decision</h1></div></section><section class="card"><form method="post" novalidate>{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div class="form-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}<button class="button" type="submit">Save decision</button></form></section>{% endblock %}

@@ -8,6 +8,7 @@
       {% if user.is_authenticated %}
         <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
         <a href="{% url 'observations:my-list' %}">My observations</a>
+        {% if perms.observations.access_review_queue %}<a href="{% url 'observations:review-queue' %}">Review queue</a><a href="{% url 'observations:review-workspace' %}">My reviews</a>{% endif %}
         <a href="{% url 'accounts:profile' %}">Profile</a>
         <form class="logout-form" method="post" action="{% url 'accounts:logout' %}">
           {% csrf_token %}

@@ -3,8 +3,9 @@
 {% block content %}
   <section class="page-heading">
     <div><p class="eyebrow">Private observation</p><h1>{{ observation.title }}</h1><p class="lead">{{ observation.get_status_display }}</p></div>
-    {% if can_edit %}<div class="action-row"><a class="button" href="{% url 'observations:edit' observation.pk %}">Edit draft</a>{% if can_upload_image %}<a class="button" href="{% url 'observations:image-upload' observation.pk %}">Add image</a>{% endif %}<a class="button button-secondary" href="{% url 'observations:delete' observation.pk %}">Delete draft</a></div>{% endif %}
+    {% if can_edit or can_submit %}<div class="action-row">{% if can_edit %}<a class="button" href="{% url 'observations:edit' observation.pk %}">{% if observation.status == 'needs_info' %}Correct observation{% else %}Edit draft{% endif %}</a>{% if can_upload_image %}<a class="button" href="{% url 'observations:image-upload' observation.pk %}">Add image</a>{% endif %}{% if observation.status == 'draft' %}<a class="button button-secondary" href="{% url 'observations:delete' observation.pk %}">Delete draft</a>{% endif %}{% endif %}{% if can_submit %}<a class="button" href="{% url 'observations:submit' observation.pk %}">Submit for review</a>{% endif %}</div>{% endif %}
   </section>
+  {% if latest_correction_review %}<section class="card"><h2>Requested corrections</h2><p>{{ latest_correction_review.rationale|linebreaksbr }}</p></section>{% endif %}
   <section class="card">
     <h2>Images</h2>
     <p>{{ image_count }} of 5 image slots used. {{ remaining_image_slots }} remaining.</p>
@@ -45,7 +46,7 @@
       <dt>Last updated</dt><dd>{{ observation.updated_at|date:"M j, Y, P" }}</dd>
     </dl>
   </section>
-  <p class="help-text">Submission and verification actions will be available in a later workflow.</p>
+  {% if can_submit %}<p class="help-text">Submission requires a visible observation with complete details and at least one ready image.</p>{% endif %}
   <p><a href="{% url 'observations:my-list' %}">Back to my observations</a></p>
 {% endblock %}
 {% block extra_scripts %}

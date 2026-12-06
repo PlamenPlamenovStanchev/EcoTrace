@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
@@ -29,10 +29,27 @@ from apps.media_assets.services import (
     dispatch_image_processing_on_commit,
 )
 from apps.media_assets.storage import PrivateMediaKeyError, private_media_storage
+from apps.verification.models import VerificationReview
 
-from .forms import OBSERVATION_EDITABLE_FIELDS, ObservationCreateForm, ObservationUpdateForm
+from .forms import (
+    OBSERVATION_EDITABLE_FIELDS,
+    ObservationCreateForm,
+    ObservationDecisionForm,
+    ObservationSubmissionForm,
+    ObservationUpdateForm,
+)
 from .models import Category, Observation
 from .selectors import public_observations, public_presentation
+from .services import (
+    ObservationClaimError,
+    ObservationClaimInvalid,
+    ObservationClaimNotAllowed,
+    ObservationDecisionError,
+    ObservationSubmissionError,
+    claim_observation_review,
+    decide_observation_review,
+    submit_observation,
+)
 
 
 class ObservationCreateView(LoginRequiredMixin, CreateView):
@@ -110,6 +127,42 @@ class MyObservationListView(LoginRequiredMixin, ListView):
         return context
 
 
+class ExpertReviewQueueView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    permission_required = 'observations.access_review_queue'
+    template_name = 'observations/expert_review_queue.html'
+    context_object_name = 'observations'
+    paginate_by = 10
+
+    def get_queryset(self):
+        return (
+            Observation.objects.filter(
+                status=Observation.Status.SUBMITTED,
+                is_hidden=False,
+                assigned_expert__isnull=True,
+            )
+            .exclude(owner=self.request.user)
+            .select_related('category')
+            .order_by('-observed_at', '-pk')
+        )
+
+
+class ExpertReviewWorkspaceView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    permission_required = 'observations.access_review_queue'
+    template_name = 'observations/expert_review_workspace.html'
+    context_object_name = 'observations'
+    paginate_by = 10
+
+    def get_queryset(self):
+        return (
+            Observation.objects.filter(
+                assigned_expert=self.request.user,
+                status=Observation.Status.UNDER_REVIEW,
+            )
+            .select_related('category')
+            .order_by('-updated_at', '-pk')
+        )
+
+
 class MyObservationDetailView(LoginRequiredMixin, DetailView):
     template_name = 'observations/my_observation_detail.html'
     context_object_name = 'observation'
@@ -125,7 +178,11 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         images = list(self.object.images.all())
         image_count = len(images)
-        context['can_edit'] = self.object.status == Observation.Status.DRAFT
+        context['can_edit'] = self.object.status in {Observation.Status.DRAFT, Observation.Status.NEEDS_INFO}
+        context['can_submit'] = self.object.status in {
+            Observation.Status.DRAFT,
+            Observation.Status.NEEDS_INFO,
+        }
         context['can_upload_image'] = context['can_edit'] and image_count < 5
         context['images'] = images
         context['image_count'] = image_count
@@ -136,6 +193,11 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
                 ObservationImage.ProcessingStatus.PROCESSING,
             }
             for image in images
+        )
+        context['latest_correction_review'] = (
+            self.object.verification_reviews.filter(
+                decision=VerificationReview.Decision.NEEDS_INFO,
+            ).order_by('-created_at', '-pk').first()
         )
         return context
 
@@ -331,7 +393,7 @@ class ObservationUpdateView(LoginRequiredMixin, UpdateView):
 
     def get_object(self, queryset=None):
         observation = super().get_object(queryset)
-        if observation.status != Observation.Status.DRAFT:
+        if observation.status not in {Observation.Status.DRAFT, Observation.Status.NEEDS_INFO}:
             raise Http404('This observation is not available for editing.')
         return observation
 
@@ -356,7 +418,7 @@ class ObservationUpdateView(LoginRequiredMixin, UpdateView):
                 locked_observation = Observation.objects.select_for_update().filter(
                     pk=updated_observation.pk,
                     owner=self.request.user,
-                    status=Observation.Status.DRAFT,
+                    status__in=(Observation.Status.DRAFT, Observation.Status.NEEDS_INFO),
                 ).first()
                 if locked_observation is None:
                     raise Http404('This observation is no longer available for editing.')
@@ -364,7 +426,7 @@ class ObservationUpdateView(LoginRequiredMixin, UpdateView):
                 changed = Observation.objects.filter(
                     pk=locked_observation.pk,
                     owner=self.request.user,
-                    status=Observation.Status.DRAFT,
+                    status__in=(Observation.Status.DRAFT, Observation.Status.NEEDS_INFO),
                 ).update(**update_values, updated_at=timezone.now())
                 if not changed:
                     raise Http404('This observation is no longer available for editing.')
@@ -378,11 +440,111 @@ class ObservationUpdateView(LoginRequiredMixin, UpdateView):
             )
             return self.form_invalid(form)
 
-        messages.success(self.request, 'Your observation draft has been updated.')
+        messages.success(self.request, 'Your observation has been updated.')
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
         return reverse('observations:detail', kwargs={'pk': self.object.pk})
+
+
+class ObservationSubmitView(LoginRequiredMixin, FormView):
+    """Owner confirmation page for the server-controlled submission transition."""
+
+    form_class = ObservationSubmissionForm
+    template_name = 'observations/observation_confirm_submit.html'
+
+    def get_observation(self):
+        return Observation.objects.filter(
+            pk=self.kwargs['pk'],
+            owner=self.request.user,
+            status__in=(Observation.Status.DRAFT, Observation.Status.NEEDS_INFO),
+        ).first()
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        self.observation = self.get_observation()
+        if self.observation is None:
+            raise Http404('This observation is not available for submission.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['observation'] = self.observation
+        return context
+
+    def form_valid(self, form):
+        try:
+            self.object = submit_observation(
+                observation_id=self.observation.pk,
+                actor=self.request.user,
+            )
+        except ObservationSubmissionError as error:
+            form.add_error(None, str(error))
+            return self.form_invalid(form)
+        messages.success(self.request, 'Your observation has been submitted for review.')
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_success_url(self):
+        return reverse('observations:detail', kwargs={'pk': self.object.pk})
+
+
+class ObservationReviewClaimView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """POST-only expert claim endpoint; review details arrive in a later task."""
+
+    permission_required = (
+        'observations.access_review_queue',
+        'observations.claim_observation_review',
+    )
+    http_method_names = ['post', 'options']
+
+    def post(self, request, *args, **kwargs):
+        try:
+            claim_observation_review(
+                observation_id=self.kwargs['pk'],
+                actor=request.user,
+            )
+        except ObservationClaimNotAllowed:
+            raise Http404('This observation is not available for claim.')
+        except ObservationClaimInvalid:
+            messages.error(request, 'This observation is no longer available for claim.')
+            return HttpResponseRedirect(reverse('observations:review-queue'))
+        except ObservationClaimError:
+            raise Http404('This observation is not available for claim.')
+
+        messages.success(request, 'Observation claimed and added to your review workspace.')
+        return HttpResponseRedirect(reverse('observations:review-workspace'))
+
+
+class ObservationReviewDecisionView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    permission_required = ('observations.access_review_queue', 'observations.decide_observation_verification')
+    form_class = ObservationDecisionForm
+    template_name = 'observations/observation_review_decision.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        self.observation = Observation.objects.filter(
+            pk=kwargs['pk'], assigned_expert=request.user, status=Observation.Status.UNDER_REVIEW,
+        ).first()
+        if self.observation is None:
+            raise Http404('This observation is not available for review.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['observation'] = self.observation
+        return kwargs
+
+    def form_valid(self, form):
+        try:
+            decide_observation_review(observation_id=self.observation.pk, actor=self.request.user,
+                                       decision=form.cleaned_data['decision'], rationale=form.cleaned_data['rationale'])
+        except ObservationDecisionError as error:
+            form.add_error(None, str(error))
+            return self.form_invalid(form)
+        messages.success(self.request, 'Verification decision recorded.')
+        return HttpResponseRedirect(reverse('observations:review-workspace'))
 
 
 class ObservationDeleteView(LoginRequiredMixin, DeleteView):

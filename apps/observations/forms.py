@@ -58,3 +58,25 @@ class ObservationUpdateForm(ObservationBaseForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['status'].initial = self.instance.status
+
+
+class ObservationSubmissionForm(forms.Form):
+    """A deliberately fieldless confirmation boundary for submission."""
+
+
+class ObservationDecisionForm(forms.Form):
+    observation = forms.CharField(disabled=True, required=False, label='Observation')
+    decision = forms.ChoiceField(choices=())
+    rationale = forms.CharField(widget=forms.Textarea(attrs={'rows': 5}), max_length=2_000)
+
+    def __init__(self, *args, observation, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.verification.models import VerificationReview
+        self.fields['observation'].initial = observation.title
+        self.fields['decision'].choices = VerificationReview.Decision.choices
+
+    def clean_rationale(self):
+        rationale = self.cleaned_data['rationale'].strip()
+        if not rationale:
+            raise forms.ValidationError('Provide a rationale for this decision.')
+        return rationale

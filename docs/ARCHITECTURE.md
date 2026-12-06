@@ -96,6 +96,12 @@ Deleting image metadata schedules `StorageCleanupTask` records for distinct non-
 
 The worker rechecks image ownership and parent existence, prevents retired-key reuse, handles partial derivatives conservatively, strips copied metadata, and applies orientation. Owner evidence covers real PostgreSQL claim/publication and cleanup-claim concurrency tests, but a database lease is not storage-level fencing: an obsolete worker can still write late. Attempt-specific keys, durable reservations, and reconciliation make such objects discoverable; they do not provide exactly-once delivery. No automatic scheduler exists, so cleanup remains manually invoked. Remaining release obligations include production request limits/throttling, cloud storage, and deployment.
 
+## Day 07 verification workflow
+
+Observation workflow mutations are centralized in transactional services. Submission locks the observation then its images and records status history. Expert claim and decision lock the observation first, recheck permissions and object state inside the transaction, and atomically persist the status change plus immutable review/history rows. Generic forms never control ownership, assignment, or status; decision forms expose a genuinely disabled observation field. CBVs enforce login, permissions, owner/assignment querysets, POST-only mutations where applicable, CSRF, and PRG.
+
+`NEEDS_INFO` permits only owner correction. Its latest expert rationale is private and normally escaped. Editing preserves assignment and append-only evidence; successful owner resubmission clears `assigned_expert` atomically with `NEEDS_INFO -> SUBMITTED`, returning the observation to the unassigned review queue. The review/history rows preserve the prior expert attribution. Review pages do not expose private media keys/originals or coordinates; public selectors remain `VERIFIED` and non-hidden, with sensitive-location suppression.
+
 Google OAuth is optional and enabled only when its client variables are provided. OpenRouter is P2, disabled by default, feature-flagged, isolated from verification decisions, and unavailable without explicit authorization.
 
 ## Engineering workflow

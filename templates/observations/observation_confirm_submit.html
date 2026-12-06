@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Submit {{ observation.title }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <div><p class="eyebrow">Submission confirmation</p><h1>Submit observation</h1><p class="lead">{{ observation.title }}</p></div>
+  </section>
+  <section class="card">
+    <p>Submit this observation for expert review? You will not be able to edit it while it is under review.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="action-row"><button class="button" type="submit">Submit for review</button><a class="button button-secondary" href="{% url 'observations:detail' observation.pk %}">Cancel</a></div>
+    </form>
+  </section>
+{% endblock %}

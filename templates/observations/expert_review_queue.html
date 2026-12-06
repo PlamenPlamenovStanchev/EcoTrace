@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Review queue | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading"><div><p class="eyebrow">Expert workspace</p><h1>Review queue</h1><p class="lead">Submitted, visible observations awaiting assignment.</p></div><a class="button button-secondary" href="{% url 'observations:review-workspace' %}">My reviews</a></section>
+  {% if observations %}
+    <section class="observation-list" aria-label="Available review observations">
+      {% for observation in observations %}
+        <article class="card observation-summary"><h2>{{ observation.title }}</h2><dl><dt>Category</dt><dd>{{ observation.category.name }}</dd><dt>Observed</dt><dd>{{ observation.observed_at|date:"M j, Y, P" }}</dd></dl><form method="post" action="{% url 'observations:review-claim' observation.pk %}">{% csrf_token %}<button class="button" type="submit">Claim for review</button></form></article>
+      {% endfor %}
+    </section>
+    {% if is_paginated %}<nav class="pagination" aria-label="Review queue pages">{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+  {% else %}<section class="empty-state"><h2>No observations awaiting review</h2><p>New submitted observations will appear here when they are eligible.</p></section>{% endif %}
+{% endblock %}

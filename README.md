@@ -14,7 +14,13 @@ Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden p
 
 The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
 
-Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, expert workflow access to originals, REST API, React islands, CI, and verification workflows remain pending.
+Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, expert workflow access to originals, REST API, React islands, and CI remain pending.
+
+## Day 07 verification workflow
+
+Owners submit visible, complete observations only when at least one image is `READY`. Experts with explicit review permissions can claim an unassigned submitted observation, then record a `VERIFIED`, `REJECTED`, or `NEEDS_INFO` decision with a required rationale. All transitions use transactional row locking and append immutable review/status-history records.
+
+For `NEEDS_INFO`, only the owner may correct the observation; the latest correction rationale is private and escaped. Editing retains the assignment and audit trail. Successful resubmission atomically releases the assignment so the observation returns to the unassigned queue; immutable review and history records retain prior expert attribution. Public presentation remains restricted to visible `VERIFIED` observations and still suppresses sensitive locations. Owner-confirmed Day 07 focused evidence is recorded in the requirement matrix; final aggregate regression evidence remains pending.
 
 ## Approved architecture
 
