@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block title %}Edit comment | EcoTrace{% endblock %}
+{% block content %}<section class="form-card"><p class="eyebrow">Comment</p><h1>Edit comment</h1><form method="post" novalidate>{% csrf_token %}{% for field in form %}<div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}<div class="action-row"><button type="submit">Save comment</button><a class="button button-secondary" href="{% url 'observations:public-list' %}">Cancel</a></div></form></section>{% endblock %}

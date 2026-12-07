@@ -7,6 +7,7 @@ from django.http import FileResponse, Http404, HttpResponseNotAllowed, HttpRespo
 from django.shortcuts import render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.core.paginator import Paginator
 from django.views import View
 from django.views.generic import (
     CreateView,
@@ -45,6 +46,11 @@ from .services import (
     ObservationClaimInvalid,
     ObservationClaimNotAllowed,
     ObservationDecisionError,
+    ObservationArchiveError,
+    ObservationArchiveInvalid,
+    ObservationArchiveNotAllowed,
+    archive_observation,
+    can_archive_observation,
     ObservationSubmissionError,
     claim_observation_review,
     decide_observation_review,
@@ -157,10 +163,112 @@ class ExpertReviewWorkspaceView(LoginRequiredMixin, PermissionRequiredMixin, Lis
             Observation.objects.filter(
                 assigned_expert=self.request.user,
                 status=Observation.Status.UNDER_REVIEW,
+                is_hidden=False,
             )
             .select_related('category')
             .order_by('-updated_at', '-pk')
         )
+
+
+class AssignedExpertReviewMixin(LoginRequiredMixin, PermissionRequiredMixin):
+    """Authorize each expert review request against its current assignment."""
+
+    permission_required = (
+        'observations.access_review_queue',
+        'observations.decide_observation_verification',
+    )
+
+    def get_review_observation(self):
+        return (
+            Observation.objects.filter(
+                pk=self.kwargs['pk'],
+                assigned_expert=self.request.user,
+                status=Observation.Status.UNDER_REVIEW,
+                is_hidden=False,
+            )
+            .exclude(owner=self.request.user)
+            .select_related('category')
+            .prefetch_related('tags')
+            .first()
+        )
+
+
+class ExpertReviewDetailView(AssignedExpertReviewMixin, DetailView):
+    """Show non-sensitive observation content and evidence to its expert."""
+
+    template_name = 'observations/expert_review_detail.html'
+    context_object_name = 'observation'
+
+    def get_object(self, queryset=None):
+        observation = self.get_review_observation()
+        if observation is None:
+            raise Http404('This observation is not available for review.')
+        return observation
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['images'] = self.object.images.all()
+        return context
+
+
+class ExpertReviewImageMixin(AssignedExpertReviewMixin):
+    http_method_names = ['get', 'head', 'options']
+
+    def get_image(self):
+        observation = self.get_review_observation()
+        if observation is None:
+            return None
+        return ObservationImage.objects.filter(
+            pk=self.kwargs['image_pk'], observation=observation,
+        ).first()
+
+
+class ExpertReviewImageOriginalView(ExpertReviewImageMixin, View):
+    """Stream an assigned expert's currently authorized original evidence."""
+
+    def get(self, request, *args, **kwargs):
+        image = self.get_image()
+        if image is None:
+            raise Http404('Image not found.')
+        extension = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}.get(image.content_type)
+        if extension is None:
+            raise Http404('Image not found.')
+        try:
+            stored_file = private_media_storage().open(image.original_key)
+        except (FileNotFoundError, ImproperlyConfigured, OSError, PrivateMediaKeyError):
+            raise Http404('Image not found.')
+        response = FileResponse(
+            stored_file, as_attachment=True,
+            filename=f'observation-{image.observation_id}-image-{image.pk}.{extension}',
+            content_type=image.content_type,
+        )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    head = get
+
+
+class ExpertReviewImageDerivativeView(ExpertReviewImageMixin, View):
+    """Stream a READY sanitized derivative to its currently assigned expert."""
+
+    def get(self, request, *args, **kwargs):
+        image = self.get_image()
+        if image is None or image.processing_status != ObservationImage.ProcessingStatus.READY:
+            raise Http404('Image preview not found.')
+        key = {'optimized': image.optimized_key, 'thumbnail': image.thumbnail_key}.get(self.kwargs['variant'])
+        if not key:
+            raise Http404('Image preview not found.')
+        try:
+            stored_file = private_media_storage().open(key)
+        except (FileNotFoundError, ImproperlyConfigured, OSError, PrivateMediaKeyError):
+            raise Http404('Image preview not found.')
+        response = FileResponse(stored_file, content_type=image.content_type)
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    head = get
 
 
 class MyObservationDetailView(LoginRequiredMixin, DetailView):
@@ -184,6 +292,10 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
             Observation.Status.NEEDS_INFO,
         }
         context['can_upload_image'] = context['can_edit'] and image_count < 5
+        context['can_archive'] = self.object.status in {
+            Observation.Status.VERIFIED,
+            Observation.Status.REJECTED,
+        }
         context['images'] = images
         context['image_count'] = image_count
         context['remaining_image_slots'] = max(0, 5 - image_count)
@@ -200,6 +312,40 @@ class MyObservationDetailView(LoginRequiredMixin, DetailView):
             ).order_by('-created_at', '-pk').first()
         )
         return context
+
+
+class ObservationArchiveView(LoginRequiredMixin, View):
+    """Read-only archive confirmation with an owner/moderator POST transition."""
+
+    http_method_names = ['get', 'head', 'post', 'options']
+    template_name = 'observations/observation_confirm_archive.html'
+
+    def get_object(self):
+        observation = Observation.objects.filter(pk=self.kwargs['pk']).select_related('category').first()
+        if (
+            observation is None
+            or observation.status not in {Observation.Status.VERIFIED, Observation.Status.REJECTED}
+            or not can_archive_observation(observation=observation, actor=self.request.user)
+        ):
+            raise Http404('This observation is not available for archiving.')
+        return observation
+
+    def get(self, request, *args, **kwargs):
+        return render(request, self.template_name, {'observation': self.get_object()})
+
+    head = get
+
+    def post(self, request, *args, **kwargs):
+        try:
+            observation = archive_observation(observation_id=self.kwargs['pk'], actor=request.user)
+        except ObservationArchiveInvalid:
+            raise Http404('This observation is no longer available for archiving.')
+        except (ObservationArchiveNotAllowed, ObservationArchiveError):
+            raise Http404('This observation is not available for archiving.')
+        messages.success(request, 'Your observation has been archived.')
+        if observation.owner_id == request.user.pk:
+            return HttpResponseRedirect(reverse('observations:detail', kwargs={'pk': observation.pk}))
+        return HttpResponseRedirect(reverse('observations:public-list'))
 
 
 class ObservationImageUploadView(LoginRequiredMixin, FormView):
@@ -607,6 +753,22 @@ class PublicObservationListView(ListView):
         return context
 
 
+def public_observation_detail_context(request, observation):
+    """Build public-detail context without exposing the raw observation model."""
+    from apps.engagement.forms import CommentForm
+    from apps.engagement.services import visible_comments_for_observation
+
+    comments_page = Paginator(visible_comments_for_observation(observation), 10).get_page(
+        request.GET.get('page'),
+    )
+    return {
+        'public_observation': public_presentation(observation),
+        'comments': comments_page,
+        'comment_form': CommentForm() if request.user.is_authenticated else None,
+        'comment_create_url': reverse('engagement:comment-create', kwargs={'observation_pk': observation.pk}),
+    }
+
+
 class PublicObservationDetailView(DetailView):
     template_name = 'observations/public_observation_detail.html'
     context_object_name = 'observation'
@@ -618,5 +780,5 @@ class PublicObservationDetailView(DetailView):
         context = super().get_context_data(**kwargs)
         # Public templates receive only the allowlisted presentation mapping.
         context.pop('observation', None)
-        context['public_observation'] = public_presentation(self.object)
+        context.update(public_observation_detail_context(self.request, self.object))
         return context

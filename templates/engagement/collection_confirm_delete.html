@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block title %}Delete collection | EcoTrace{% endblock %}
+{% block content %}<section class="form-card"><p class="eyebrow">Private collection</p><h1>Delete {{ collection.name }}</h1><p class="lead">The collection will be removed. Observations and their media will remain unchanged.</p><form method="post">{% csrf_token %}<div class="action-row"><button class="button button-danger" type="submit">Delete collection</button><a class="button button-secondary" href="{% url 'engagement:collection-detail' collection.pk %}">Cancel</a></div></form></section>{% endblock %}

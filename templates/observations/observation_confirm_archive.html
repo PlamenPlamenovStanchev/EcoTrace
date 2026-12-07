@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block title %}Archive observation | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading"><div><p class="eyebrow">Archive observation</p><h1>Archive {{ observation.title }}</h1><p class="lead">Archived observations remain in your private history but are no longer public.</p></div></section>
+  <section class="card"><p>This action preserves the observation, images, verification reviews, and audit history.</p><form method="post">{% csrf_token %}<button class="button button-danger" type="submit">Archive observation</button></form></section>
+{% endblock %}

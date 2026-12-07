@@ -37,6 +37,48 @@ class ObservationDecisionError(Exception):
     pass
 
 
+class ObservationArchiveError(Exception):
+    """Safe base error for an observation that cannot be archived."""
+
+
+class ObservationArchiveNotAllowed(ObservationArchiveError):
+    pass
+
+
+class ObservationArchiveInvalid(ObservationArchiveError):
+    pass
+
+
+def can_archive_observation(*, observation, actor):
+    return (
+        getattr(actor, 'is_authenticated', False)
+        and (
+            observation.owner_id == actor.pk
+            or actor.has_perm('observations.moderate_observation_visibility')
+        )
+    )
+
+
+def archive_observation(*, observation_id, actor, using='default'):
+    """Archive a completed observation while preserving its audit records and media."""
+    if not getattr(actor, 'is_authenticated', False):
+        raise ObservationArchiveNotAllowed()
+    with transaction.atomic(using=using):
+        observation = Observation.objects.using(using).select_for_update().filter(pk=observation_id).first()
+        if observation is None or not can_archive_observation(observation=observation, actor=actor):
+            raise ObservationArchiveNotAllowed()
+        if observation.status not in {Observation.Status.VERIFIED, Observation.Status.REJECTED}:
+            raise ObservationArchiveInvalid('This observation is no longer available for archiving.')
+        from_status = observation.status
+        observation.status = Observation.Status.ARCHIVED
+        observation.save(using=using, update_fields=('status', 'updated_at'))
+        ObservationStatusHistory.objects.using(using).create(
+            observation=observation, actor=actor, from_status=from_status,
+            to_status=Observation.Status.ARCHIVED,
+        )
+        return observation
+
+
 def submit_observation(*, observation_id, actor, using='default'):
     """Submit an owner Draft or Needs-information observation atomically.
 

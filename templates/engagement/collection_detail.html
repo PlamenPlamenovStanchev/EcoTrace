@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block title %}{{ collection.name }} | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading"><div><p class="eyebrow">Private collection</p><h1>{{ collection.name }}</h1><p class="lead">{{ collection.description|default:"No description." }}</p></div><div class="action-row"><a class="button" href="{% url 'engagement:collection-update' collection.pk %}">Edit</a><a class="button button-secondary" href="{% url 'engagement:collection-delete' collection.pk %}">Delete</a></div></section>
+  {% if observations %}<section class="observation-list" aria-label="Available collection observations">{% for observation in observations %}<article class="card observation-summary"><h2>{{ observation.title }}</h2><dl><dt>Category</dt><dd>{{ observation.category.name }}</dd><dt>Status</dt><dd>{{ observation.get_status_display }}</dd><dt>Observed</dt><dd>{{ observation.observed_at|date:"M j, Y, P" }}</dd></dl></article>{% endfor %}</section>{% else %}<section class="empty-state"><h2>No currently accessible observations</h2><p>Observations that are no longer accessible are not displayed.</p></section>{% endif %}
+  <p><a href="{% url 'engagement:collection-list' %}">Back to collections</a></p>
+{% endblock %}

@@ -2,7 +2,7 @@
 
 ## Status
 
-This document records approved architecture and implemented boundaries. Day 02 delivered the model/settings foundation; Day 03 delivered account-facing pages; Day 04 delivered owner-managed observation CRUD and verified public presentation. Day 05 adds the owner-confirmed private-media boundary described below, with 301 passing regression tests and zero failures. Async processing, R2 integration, CI, and deployment remain planned.
+This document records approved architecture and implemented boundaries. Day 02 delivered the model/settings foundation; Day 03 delivered account-facing pages; Day 04 delivered owner-managed observation CRUD and verified public presentation; Days 05–07 delivered private media and verification workflow. Day 08 adds expert evidence access, archival, private collections, comments, and cross-feature lifecycle boundaries. Owner-confirmed Day 08 focused evidence totals 57 cases; the expected 477-test aggregate regression remains pending. R2 integration, CI, and deployment remain planned.
 
 ## Proposed repository tree
 
@@ -101,6 +101,14 @@ The worker rechecks image ownership and parent existence, prevents retired-key r
 Observation workflow mutations are centralized in transactional services. Submission locks the observation then its images and records status history. Expert claim and decision lock the observation first, recheck permissions and object state inside the transaction, and atomically persist the status change plus immutable review/history rows. Generic forms never control ownership, assignment, or status; decision forms expose a genuinely disabled observation field. CBVs enforce login, permissions, owner/assignment querysets, POST-only mutations where applicable, CSRF, and PRG.
 
 `NEEDS_INFO` permits only owner correction. Its latest expert rationale is private and normally escaped. Editing preserves assignment and append-only evidence; successful owner resubmission clears `assigned_expert` atomically with `NEEDS_INFO -> SUBMITTED`, returning the observation to the unassigned review queue. The review/history rows preserve the prior expert attribution. Review pages do not expose private media keys/originals or coordinates; public selectors remain `VERIFIED` and non-hidden, with sensitive-location suppression.
+
+## Day 08 engagement and lifecycle boundaries
+
+Expert evidence routes are protected by login, explicit review permissions, current assignment, `UNDER_REVIEW`, non-hidden state, and non-ownership; every detail and private-media request reapplies those predicates. READY derivatives are the preview path, originals remain explicitly authorized private downloads, and no raw storage key or coordinate reaches the expert template. Review completion, reassignment, hiding, or revoked permission removes access.
+
+Archiving is an observation service transition restricted to an owner or the explicit `moderate_observation_visibility` permission. It locks the observation, rechecks authorization and eligible completed status, writes only `status`/`updated_at`, then appends one immutable history record. It does not alter evidence, assignment, reviews, or prior history. The public selector already excludes `ARCHIVED` because it admits only visible `VERIFIED` observations.
+
+`engagement` owns private Collection and Comment CBVs, forms, and services. Collection forms allowlist name, description, and members; membership is rechecked transactionally as owner-owned or currently public. Collection detail renders only currently eligible members. Comment forms allowlist body; public-detail pagination uses non-moderated comments with `select_related('author')`. Comment writes lock the parent observation first, recheck current visibility and authorship/moderation state, and update only body/timestamp. Author deletion remains available after a parent becomes inaccessible without rendering parent data.
 
 Google OAuth is optional and enabled only when its client variables are provided. OpenRouter is P2, disabled by default, feature-flagged, isolated from verification decisions, and unavailable without explicit authorization.
 

@@ -14,13 +14,23 @@ Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden p
 
 The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
 
-Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, expert workflow access to originals, REST API, React islands, and CI remain pending.
+Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, REST API, React islands, and CI remain pending.
 
 ## Day 07 verification workflow
 
 Owners submit visible, complete observations only when at least one image is `READY`. Experts with explicit review permissions can claim an unassigned submitted observation, then record a `VERIFIED`, `REJECTED`, or `NEEDS_INFO` decision with a required rationale. All transitions use transactional row locking and append immutable review/status-history records.
 
-For `NEEDS_INFO`, only the owner may correct the observation; the latest correction rationale is private and escaped. Editing retains the assignment and audit trail. Successful resubmission atomically releases the assignment so the observation returns to the unassigned queue; immutable review and history records retain prior expert attribution. Public presentation remains restricted to visible `VERIFIED` observations and still suppresses sensitive locations. Owner-confirmed Day 07 focused evidence is recorded in the requirement matrix; final aggregate regression evidence remains pending.
+For `NEEDS_INFO`, only the owner may correct the observation; the latest correction rationale is private and escaped. Editing retains the assignment and audit trail. Successful resubmission atomically releases the assignment so the observation returns to the unassigned queue; immutable review and history records retain prior expert attribution. Public presentation remains restricted to visible `VERIFIED` observations and still suppresses sensitive locations. Owner-confirmed Day 07 focused evidence is recorded in the requirement matrix; the final default regression passed 485 tests.
+
+## Day 08 engagement and lifecycle controls
+
+Assigned experts with the required review permissions may inspect only their current, non-hidden `UNDER_REVIEW` assignment. Review content omits sensitive coordinates and storage metadata; READY derivatives are private previews and originals are private, no-store downloads. Access is rechecked on every request and ends after completion, reassignment, hiding, or permission revocation.
+
+Owners, and users holding the explicit observation-visibility moderation permission, may archive only `VERIFIED` or `REJECTED` observations. Archiving is a locked transaction that preserves content, evidence, assignment, reviews, and prior history while appending one `ARCHIVED` audit record. Archived observations remain owner-accessible but leave public selectors.
+
+Collections and comments complete the three implemented owner-managed CRUD domains: observations, private collections, and authored comments. Collections are private, owner-scoped, and may contain only owner observations or currently public observations; inaccessible former members are not rendered. Authenticated users can comment only on currently public observations. Comment edits require an author-owned, non-moderated comment on a currently public observation; authors may still delete their own comment after parent visibility changes. Forms expose only approved fields, and templates autoescape user content.
+
+Owner-confirmed focused evidence: 13 expert-access, 17 archive, 8 collection, 14 comment, and 5 integration cases passed (57 new cases). The final default regression passed 485 tests in 306.97 seconds; `pip check`, Django checks for development/testing/PostgreSQL, and migration-drift checks also passed. Prior PostgreSQL concurrency evidence remains separately recorded as 5 passing tests.
 
 ## Approved architecture
 
@@ -181,4 +191,4 @@ Do not run destructive cleanup against existing local evidence without a separat
 
 ## Planned functionality
 
-Future owner-approved work includes further owner-managed CRUD, verification workflows, DRF API endpoints, React islands, CI, cloud storage, production scheduling, and deployment. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes DRF API endpoints, React islands, CI, cloud storage, production scheduling, deployment, notifications, moderation workflow, reports, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.

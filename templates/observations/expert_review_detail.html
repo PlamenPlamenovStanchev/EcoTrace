@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}Review evidence | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading"><div><p class="eyebrow">Expert review</p><h1>{{ observation.title }}</h1><p class="lead">{{ observation.description }}</p></div><a class="button button-secondary" href="{% url 'observations:review-workspace' %}">My reviews</a></section>
+  <section class="card"><dl><dt>Category</dt><dd>{{ observation.category.name }}</dd><dt>Observed</dt><dd>{{ observation.observed_at|date:"M j, Y, P" }}</dd>{% if observation.tags.all %}<dt>Tags</dt><dd>{% for tag in observation.tags.all %}{{ tag.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}</dl></section>
+  <section class="card"><h2>Evidence</h2>{% if images %}<ul>{% for image in images %}<li>Image {{ forloop.counter }} — {{ image.get_processing_status_display }}{% if image.processing_status == 'ready' %}: <a href="{% url 'observations:review-image-derivative' observation.pk image.pk 'optimized' %}">Preview</a>{% endif %} <a href="{% url 'observations:review-image-original' observation.pk image.pk %}">Download original</a></li>{% endfor %}</ul>{% else %}<p>No evidence is available.</p>{% endif %}</section>
+  <a class="button" href="{% url 'observations:review-decision' observation.pk %}">Record decision</a>
+{% endblock %}
