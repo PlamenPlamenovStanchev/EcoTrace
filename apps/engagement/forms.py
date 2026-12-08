@@ -1,7 +1,6 @@
 from django import forms
 
-from .models import Collection
-from .models import Comment
+from .models import Collection, Comment, ContentReport
 from .services import collection_observation_queryset
 
 
@@ -39,3 +38,27 @@ class CommentForm(forms.ModelForm):
         if not body:
             raise forms.ValidationError('Comment body cannot be blank.')
         return body
+
+
+class ContentReportForm(forms.ModelForm):
+    class Meta:
+        model = ContentReport
+        fields = ('reason', 'details')
+        widgets = {'details': forms.Textarea(attrs={'rows': 5})}
+
+    def clean_details(self):
+        return self.cleaned_data['details'].strip()
+
+
+class ContentReportDecisionForm(forms.Form):
+    decision = forms.ChoiceField(choices=(
+        (ContentReport.Status.RESOLVED, 'Resolve'),
+        (ContentReport.Status.DISMISSED, 'Dismiss'),
+    ))
+    hide_observation = forms.BooleanField(required=False)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('decision') == ContentReport.Status.DISMISSED and cleaned_data.get('hide_observation'):
+            self.add_error('hide_observation', 'Only resolved reports may hide an observation.')
+        return cleaned_data

@@ -9,7 +9,9 @@
         <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
         <a href="{% url 'observations:my-list' %}">My observations</a>
         <a href="{% url 'engagement:collection-list' %}">My collections</a>
+        <a href="{% url 'notifications:inbox' %}">Notifications{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</a>
         {% if perms.observations.access_review_queue %}<a href="{% url 'observations:review-queue' %}">Review queue</a><a href="{% url 'observations:review-workspace' %}">My reviews</a>{% endif %}
+        {% if perms.engagement.manage_content_reports %}<a href="{% url 'engagement:moderator-report-queue' %}">Report moderation</a>{% endif %}
         <a href="{% url 'accounts:profile' %}">Profile</a>
         <form class="logout-form" method="post" action="{% url 'accounts:logout' %}">
           {% csrf_token %}

@@ -766,6 +766,7 @@ def public_observation_detail_context(request, observation):
         'comments': comments_page,
         'comment_form': CommentForm() if request.user.is_authenticated else None,
         'comment_create_url': reverse('engagement:comment-create', kwargs={'observation_pk': observation.pk}),
+        'content_report_url': reverse('engagement:content-report-create', kwargs={'observation_pk': observation.pk}),
     }
 
 

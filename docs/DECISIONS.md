@@ -27,6 +27,8 @@
 | ADR-022 | Completed observations archive without deletion | Owner-verified Day 08 | Owner or explicit visibility moderator may transition only `VERIFIED`/`REJECTED` to `ARCHIVED` under an observation lock, preserving evidence and audit records while adding one history row. |
 | ADR-023 | Collections remain private and membership follows current visibility | Owner-verified Day 08 | Server ownership and explicit form fields prevent owner forgery. Transactional membership accepts only owned or current-public observations; inaccessible former members are not displayed. |
 | ADR-024 | Comments use author-only mutations and current-public creation/edit gates | Owner-verified Day 08 | Body-only forms, parent-first locks, moderated-comment exclusion, autoescaping, and safe author deletion after parent visibility changes keep comments separate from observation authority and moderation state. |
+| ADR-025 | Verification notifications are post-commit, recipient-deduplicated, and best-effort | Owner-verified Day 09 | Persisted review identity supplies recipient-scoped deduplication; callback failure cannot reverse a committed decision and no outbox is claimed. |
+| ADR-026 | Content reports use parent-first locking and existing moderator permissions | Owner-verified Day 09 | Reporting rechecks public visibility under lock; resolving/dismissing requires report permission, and hiding requires both a resolve decision and the explicit visibility permission. |
 
 ## Secret remediation checklist
 

@@ -22,5 +22,6 @@ urlpatterns = [
     path('', include('apps.core.urls')),
     path('accounts/', include('apps.accounts.urls')),
     path('observations/', include('apps.observations.urls')),
+    path('', include('apps.notifications.urls')),
     path('', include('apps.engagement.urls')),
 ]

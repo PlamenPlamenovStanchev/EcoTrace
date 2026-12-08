@@ -2,7 +2,7 @@
 
 ## Status
 
-This document records approved architecture and implemented boundaries. Day 02 delivered the model/settings foundation; Day 03 delivered account-facing pages; Day 04 delivered owner-managed observation CRUD and verified public presentation; Days 05–07 delivered private media and verification workflow. Day 08 adds expert evidence access, archival, private collections, comments, and cross-feature lifecycle boundaries. Owner-confirmed Day 08 focused evidence totals 57 cases; the expected 477-test aggregate regression remains pending. R2 integration, CI, and deployment remain planned.
+This document records approved architecture and implemented boundaries. Day 02 delivered the model/settings foundation; Day 03 delivered account-facing pages; Day 04 delivered owner-managed observation CRUD and verified public presentation; Days 05–07 delivered private media and verification workflow. Day 08 adds expert evidence access, archival, private collections, comments, and cross-feature lifecycle boundaries. Day 09 adds notifications and content-report moderation. Owner-confirmed final Day 09 evidence is 513 default tests and 7 opt-in PostgreSQL concurrency tests; R2 integration, CI, and deployment remain planned.
 
 ## Proposed repository tree
 
@@ -111,6 +111,12 @@ Archiving is an observation service transition restricted to an owner or the exp
 `engagement` owns private Collection and Comment CBVs, forms, and services. Collection forms allowlist name, description, and members; membership is rechecked transactionally as owner-owned or currently public. Collection detail renders only currently eligible members. Comment forms allowlist body; public-detail pagination uses non-moderated comments with `select_related('author')`. Comment writes lock the parent observation first, recheck current visibility and authorship/moderation state, and update only body/timestamp. Author deletion remains available after a parent becomes inaccessible without rendering parent data.
 
 Google OAuth is optional and enabled only when its client variables are provided. OpenRouter is P2, disabled by default, feature-flagged, isolated from verification decisions, and unavailable without explicit authorization.
+
+## Day 09 notifications and moderation
+
+Day 09 adds recipient-isolated notifications and moderator-only content reporting. Notification creation uses `transaction.on_commit` with the active database alias and a persisted-review recipient key; generic messages omit rationale, evidence, coordinates, and storage metadata. Inbox/read mutations are authenticated, recipient-scoped, POST/CSRF protected, and idempotent. The unread-count context processor queries only for normal authenticated requests, avoiding notification queries for anonymous and resolver-less error rendering.
+
+Content-report creation locks and rechecks the public parent observation. Moderator decisions lock the parent before the report row, recheck report state and permissions, and may hide only on `RESOLVED` with the existing visibility permission; `DISMISSED` plus hide is rejected before mutation. The established public selector then revokes public observation, commenting, and foreign collection presentation. Reports and reporter identities have no public presentation. Delivery is best-effort without an outbox; report resolution uses server-managed `updated_at` rather than a separate immutable timestamp. Owner-confirmed final evidence is 513 default tests in 373.80 seconds and 7 opt-in PostgreSQL concurrency tests in 11.27 seconds (520 successful cases total), plus a passing browser smoke. Production deployment, API completion, and aggregate evidence beyond these stated suites are not implied.
 
 ## Engineering workflow
 

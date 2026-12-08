@@ -57,7 +57,7 @@ Day 06 adds private derivative processing, token/lease ownership fencing, attemp
 | UI-03 | Frontend | Navigation, footer, responsive design, no orphan pages | — | Consistent links/footer; responsive design | Navbar/account/role menus; Bootstrap responsive design | templates, static, browser tests | Link crawl and viewport smoke test | P0 | PLANNED |
 | UI-04 | Error handling | Custom error pages | — | 404, 500 etc. | Custom 403/404/500 pages | handlers/templates/tests | Request missing/forbidden/server-error test setup | P0 | PLANNED |
 | API-01 | REST API | DRF endpoints/services with serializers and permissions | — | 2 endpoints | Planned 8 versioned endpoints, explicit serializers/visibility policies | `api/`, schema, tests | API contract and permission tests | P0 | PLANNED |
-| ASYNC-01 | Async | Asynchronous processing | — | One supported approach | Celery/Redis image processing and bounded cleanup; notifications remain planned | task modules/config/tests | Owner-confirmed worker smoke, task tests, and PostgreSQL concurrency tests | P0 | OWNER-VERIFIED (partial) |
+| ASYNC-01 | Async | Asynchronous processing | — | One supported approach | Celery/Redis image processing and bounded cleanup; notification persistence is post-commit but intentionally not an asynchronous delivery system | task modules/config/tests | Owner-confirmed worker smoke, task tests, and PostgreSQL concurrency tests | P0 | OWNER-VERIFIED (partial) |
 | TEST-01 | Testing | Custom logic, views and user functionality tests | — | 20 tests | Owner-confirmed final default regression: 485 passed in 306.97 seconds; Day 06/07 focused and PostgreSQL workflow evidence retained separately | `tests/`, `pyproject.toml` | Owner-confirmed final default run, focused evidence, and checks | P0 | OWNER-VERIFIED (partial) |
 | OPS-01 | Static/media | Store and serve media/static files properly | — | Correct static/media handling | Private local named storage, per-test isolated roots, no public original URLs; R2 remains planned and production fails safely without it | settings/storage/tests | Owner-confirmed storage/media regression suite | P0 | IMPLEMENTED (partial) |
 | DEP-01 | Deployment | Cloud-hosted accessible application | — | Deployed and synchronized with GitHub | Preferred provider: Heroku; alternative provider: Render; final infrastructure configuration awaits compatibility and cost verification | `docs/ARCHITECTURE.md`, deployment docs, provider records | Authorized live smoke and SHA comparison | P0 | PLANNED |
@@ -65,6 +65,16 @@ Day 06 adds private derivative processing, token/lease ownership fencing, attemp
 | GIT-01 | Submission | GitHub public repository and history | — | 9 commits on 9 separate days | Owner commits/pushes following daily plan | GitHub repository | Check public access and distinct commit dates | P0 | PLANNED |
 | SUB-01 | Submission | Submit public GitHub link before deadline | — | Before 15:59, 18 Dec 2026 | Internal target: 12:00 Europe/Sofia; no push during evaluation | owner submission receipt/release checklist | Owner confirmation before deadline | P0 | PLANNED |
 | AI-01 | Authorship | No AI-generated code except HTML/CSS layouts or documentation; over 60% AI-generated project is disqualified | — | Must comply | Retain the official restriction; record the owner-reported instructor clarification, disclose AI participation, and verify artifacts against requirements without inventing an exemption | task reports, authorship record, clarification record if applicable, source provenance, owner verification | Review official rule, applicable clarification scope, provenance and owner verification; do not mark compliant without evidence | P0 | PLANNED |
+
+## Day 09 implementation evidence (quality-gate reconciliation)
+
+| Area | Actual Day 09 evidence | Status |
+|---|---|---|
+| Notifications | Post-commit owner delivery, review-identity deduplication, recipient-only inbox/read actions, safe targets, and unread counts. | OWNER-VERIFIED focused evidence (12 cases) |
+| Content reports | Current-public-only reporting, server-controlled fields, uniqueness, parent-first visibility recheck, and no public report presentation. | OWNER-VERIFIED focused evidence (5 cases) |
+| Moderation | Existing report/visibility permissions gate locked resolve/dismiss; only resolve may hide, with visibility permission, without altering workflow records. | OWNER-VERIFIED final evidence |
+| Cross-feature / concurrency | Hiding revokes public, comment-edit/create, and foreign-collection presentation; 2 integration and 2 opt-in PostgreSQL concurrency cases passed. | OWNER-VERIFIED focused evidence |
+| Final evidence / residual limits | 513 default tests passed in 373.80 seconds; 7 PostgreSQL concurrency tests passed in 11.27 seconds; browser smoke passed. Best-effort notification delivery has no outbox; resolution uses `updated_at`, not an immutable dedicated timestamp. | OWNER-VERIFIED; production limits remain |
 
 ## Day 08 implementation evidence (quality-gate reconciliation)
 
@@ -78,7 +88,7 @@ Day 06 adds private derivative processing, token/lease ownership fencing, attemp
 | Forms and pages | Actual Day 08 forms: collection create/update (`name`, `description`, `observations`) and comment create/update (`body`). Existing disabled server-authoritative fields remain profile email and review-decision observation. Reachable templates include expert review detail, archive confirmation, four collection pages, comment edit/delete, and public-detail comments. | IMPLEMENTED (official thresholds require separate final mapping) |
 | CBVs and mutation controls | Day 08 uses owner-scoped List/Detail/Create/Update/Delete CBVs plus protected evidence, archive, and comment CBVs. Mutations are POST/CSRF/PRG guarded; services apply object checks and parent-first locking where comments mutate. | OWNER-VERIFIED |
 | Focused evidence | Owner-confirmed: T01 13, T02 17, T03 8, T04 14, T05 5; 57 new focused cases total. Final default regression: 485 passed in 306.97 seconds. Prior PostgreSQL concurrency evidence remains separately recorded: 5 passed. | OWNER-VERIFIED |
-| Deferred / outstanding | Required exam-threshold reconciliation; API, CI, deployment, cloud private storage, notifications, moderation workflow, reports/reactions, scheduling, and publication/submission evidence remain pending. | PLANNED / PENDING |
+| Deferred / outstanding | Required exam-threshold reconciliation; API, CI, deployment, cloud private storage, reactions, scheduling, and publication/submission evidence remain pending. | PLANNED / PENDING |
 
 ## Day 03 implementation evidence (quality-gate reconciliation)
 

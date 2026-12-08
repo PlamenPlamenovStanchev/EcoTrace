@@ -1,19 +1,24 @@
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpResponseRedirect
 from django.urls import reverse, reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, FormView, ListView, UpdateView
 
-from .forms import CollectionForm, CommentForm
-from .models import Collection, Comment
+from .forms import CollectionForm, CommentForm, ContentReportForm, ContentReportDecisionForm
+from .models import Collection, Comment, ContentReport
 from .services import (
     CollectionMembershipNotAllowed,
     CommentNotAllowed,
     CommentNotAvailable,
+    ContentReportDuplicate,
+    ContentReportNotAllowed,
     collection_observation_queryset,
     create_comment,
+    create_content_report,
+    decide_content_report,
+    ContentReportDecisionError,
     delete_comment,
     save_collection,
     update_comment,
@@ -140,6 +145,81 @@ class CommentCreateView(LoginRequiredMixin, FormView):
 
     def get_success_url(self):
         return reverse('observations:public-detail', kwargs={'pk': self.observation.pk})
+
+
+class ContentReportCreateView(LoginRequiredMixin, FormView):
+    form_class = ContentReportForm
+    template_name = 'engagement/content_report_form.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        self.observation = public_observations().filter(pk=kwargs['observation_pk']).first()
+        if self.observation is None:
+            raise Http404('This observation is not available for reporting.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['observation'] = self.observation
+        return context
+
+    def form_valid(self, form):
+        try:
+            create_content_report(
+                observation_id=self.observation.pk,
+                reporter=self.request.user,
+                reason=form.cleaned_data['reason'],
+                details=form.cleaned_data['details'],
+            )
+        except ContentReportDuplicate as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        except ContentReportNotAllowed:
+            raise Http404('This observation is not available for reporting.')
+        messages.success(self.request, 'Thank you. Your report has been submitted.')
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_success_url(self):
+        return reverse('observations:public-detail', kwargs={'pk': self.observation.pk})
+
+
+class ModeratorReportQueueView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    permission_required = 'engagement.manage_content_reports'
+    template_name = 'engagement/moderator_report_queue.html'
+    context_object_name = 'reports'
+    paginate_by = 10
+
+    def get_queryset(self):
+        return ContentReport.objects.select_related('observation__category').order_by('-created_at', '-pk')
+
+
+class ModeratorReportDetailView(LoginRequiredMixin, PermissionRequiredMixin, FormView):
+    permission_required = 'engagement.manage_content_reports'
+    form_class = ContentReportDecisionForm
+    template_name = 'engagement/moderator_report_detail.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        self.report = ContentReport.objects.select_related('observation__category').filter(pk=kwargs['pk']).first()
+        if self.report is None:
+            raise Http404('Report not found.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['report'] = self.report
+        context['can_hide'] = self.request.user.has_perm('observations.moderate_observation_visibility')
+        return context
+
+    def form_valid(self, form):
+        try:
+            decide_content_report(
+                report_id=self.report.pk, actor=self.request.user,
+                decision=form.cleaned_data['decision'], hide_observation=form.cleaned_data['hide_observation'],
+            )
+        except ContentReportDecisionError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        messages.success(self.request, 'Report decision recorded.')
+        return HttpResponseRedirect(reverse('engagement:moderator-report-queue'))
 
 
 class CommentUpdateView(LoginRequiredMixin, FormView):

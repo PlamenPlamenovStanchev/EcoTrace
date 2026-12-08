@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block title %}Report observation | EcoTrace{% endblock %}
+{% block content %}
+  <section class="form-card"><p class="eyebrow">Report content</p><h1>Report observation</h1><p class="lead">Tell us why this public observation needs review.</p><form method="post" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="non-field-errors">{{ form.non_field_errors }}</div>{% endif %}{% for field in form %}<div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}<button type="submit">Submit report</button></form><p><a href="{% url 'observations:public-detail' observation.pk %}">Cancel</a></p></section>
+{% endblock %}

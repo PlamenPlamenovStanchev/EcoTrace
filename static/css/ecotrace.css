@@ -84,6 +84,11 @@ input:disabled, textarea:disabled { background: #e9eeeb; color: #3e5149; cursor:
 .observation-summary dt { color: var(--muted-ink); font-weight: 700; }
 .observation-summary dd { margin: 0; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1.5rem; }
+.notification-list { display: grid; gap: 1rem; }
+.notification { display: flex; justify-content: space-between; align-items: start; gap: 1rem; box-shadow: none; }
+.notification p { margin-top: 0; }
+.notification-unread { border-left: 4px solid var(--leaf-green); }
+.notification-meta { color: var(--muted-ink); font-size: .92rem; }
 
 @media (max-width: 44rem) {
   .site-nav, .footer-content { align-items: flex-start; flex-direction: column; padding-block: .75rem; }
@@ -92,6 +97,7 @@ input:disabled, textarea:disabled { background: #e9eeeb; color: #3e5149; cursor:
   .page-heading { align-items: flex-start; flex-direction: column; }
   .filter-form { grid-template-columns: 1fr; }
   .profile-list { grid-template-columns: 1fr; gap: .2rem; }
+  .notification { align-items: stretch; flex-direction: column; }
   .profile-list dt { margin-top: .75rem; }
   .site-footer a { display: inline-block; margin: .5rem .75rem .5rem 0; }
 }

@@ -32,6 +32,14 @@ Collections and comments complete the three implemented owner-managed CRUD domai
 
 Owner-confirmed focused evidence: 13 expert-access, 17 archive, 8 collection, 14 comment, and 5 integration cases passed (57 new cases). The final default regression passed 485 tests in 306.97 seconds; `pip check`, Django checks for development/testing/PostgreSQL, and migration-drift checks also passed. Prior PostgreSQL concurrency evidence remains separately recorded as 5 passing tests.
 
+## Day 09 notifications and content reporting
+
+Expert verification decisions create owner-only generic notifications after commit. A recipient/key constraint deduplicates repeated delivery for one persisted review but allows later cycles. Delivery is best-effort: failures do not reverse decisions. Authenticated recipients have a private paginated inbox, recipient-scoped idempotent read actions, unread counts, and authorized owner-route targets.
+
+Authenticated users may report only currently public observations. Parent-first locking and active-report uniqueness protect creation. Moderators with `engagement.manage_content_reports` resolve or dismiss reports; only a resolve decision may hide, and hiding additionally requires `observations.moderate_observation_visibility`. It immediately revokes public visibility while preserving workflow records. Report data remains private. Resolution uses `updated_at`, not an immutable dedicated timestamp.
+
+Owner-confirmed final evidence: 513 default tests passed in 373.80 seconds and 7 opt-in PostgreSQL concurrency tests passed in 11.27 seconds (520 successful cases total). Browser smoke passed, including rejected Dismiss + Hide and successful Resolve + Hide. Previous dependency, system, and migration checks passed. This is not production or API-completion evidence.
+
 ## Approved architecture
 
 EcoTrace is planned as a modular Django monolith. Django Templates remain the primary frontend. React islands are a later P1 enhancement for interactive map and analytics components.
@@ -191,4 +199,4 @@ Do not run destructive cleanup against existing local evidence without a separat
 
 ## Planned functionality
 
-Future owner-approved work includes DRF API endpoints, React islands, CI, cloud storage, production scheduling, deployment, notifications, moderation workflow, reports, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes DRF API endpoints, React islands, CI, cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.

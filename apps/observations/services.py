@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.media_assets.models import ObservationImage
+from apps.notifications.services import create_verification_decision_notification_safely
 from apps.verification.models import ObservationStatusHistory, VerificationReview
 
 from .models import Observation
@@ -204,5 +205,15 @@ def decide_observation_review(*, observation_id, actor, decision, rationale, usi
         ObservationStatusHistory.objects.using(using).create(
             observation=observation, actor=actor, from_status=Observation.Status.UNDER_REVIEW,
             to_status=decision, reason=rationale,
+        )
+        transaction.on_commit(
+            lambda: create_verification_decision_notification_safely(
+                review_id=review.pk,
+                recipient_id=observation.owner_id,
+                observation_id=observation.pk,
+                decision=decision,
+                using=using,
+            ),
+            using=using,
         )
         return observation
