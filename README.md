@@ -14,7 +14,7 @@ Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden p
 
 The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
 
-Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, REST API, React islands, and CI remain pending.
+Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, React islands, and CI remain pending.
 
 ## Day 07 verification workflow
 
@@ -197,6 +197,25 @@ Start the local development server after environment setup, migrations, and role
 
 Do not run destructive cleanup against existing local evidence without a separate owner safety review. `media_assets.0002` has been applied to the existing SQLite database after an owner-created backup.
 
+## Day 10 API v1
+
+DRF 3.18.3 is installed alongside Django 6.1.3. The API uses JSON rendering, session authentication, Django's existing CSRF middleware, authenticated-by-default permissions, and a fixed page size of 25. No token/JWT authentication or CORS relaxation is configured. Every public read endpoint explicitly declares `AllowAny`; other endpoints retain the global authenticated default.
+
+| Route | Access | Contract |
+|---|---|---|
+| `GET /api/v1/` | Authenticated | `{"name": "EcoTrace API", "version": "v1"}`. |
+| `GET /api/v1/observations/` | Public | Paginated verified, non-hidden observations; optional `?category=<slug>`; ordered `-observed_at`, `-pk`. |
+| `GET /api/v1/observations/<id>/` | Public | One eligible public observation, otherwise `404`. |
+| `GET /api/v1/map/observations/` | Public | GeoJSON `FeatureCollection`; optional `?category=<slug>`; maximum 500 features with truncation metadata. |
+| `GET /api/v1/statistics/` | Public | `total_observations`, name-ordered `by_category`, and 12 oldest-to-current zero-filled `by_month` buckets. |
+| `GET /api/v1/me/statistics/` | Authenticated | Current user's total, fixed-order `by_status`, private collection count, and unread notification count. |
+
+The observation serializer is an explicit allowlist: ID, title, description, category name, tags, observation time, region label, latitude, longitude, and `location_protected`. It never exposes owner identity, workflow state, private media/storage data, review rationale, or audit records. HTML and JSON use the same public-presentation privacy rule: a sensitive category or an explicit sensitive-location override conceals coordinates and region labels. Such observations remain eligible for non-geographic public list/detail/statistics output, but are excluded from GeoJSON.
+
+The map query uses the shared public-mappable selector, deterministic `-observed_at`, `-pk` ordering, and a SQL-level limit of 501 eligible rows: one extra row determines `metadata.truncated` while the response emits no more than 500 features. `/api/v1/me/statistics/` has no user-ID parameter, is derived only from the authenticated request user, and sends private/no-store cache controls. Statistics use database aggregation; public monthly buckets and private status buckets include predictable zero counts.
+
+Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12, GeoJSON map 13, statistics 12, and integration 5 passing cases: **48 additions exactly**. The owner-confirmed final default regression is **561 passed in 378.49 seconds**; this reconciles the Day 09 baseline of 513 plus 48 Day 10 additions. The separate PostgreSQL concurrency run passed **7 cases in 11.07 seconds**. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed; browser smoke confirmed public `200`, anonymous protected `403`, authenticated root/personal-statistics `200`, GeoJSON empty metadata, and private/no-store personal statistics. React, Leaflet, chart UI, CI, and cloud deployment remain uncompleted.
+
 ## Planned functionality
 
-Future owner-approved work includes DRF API endpoints, React islands, CI, cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes React islands, CI, cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.

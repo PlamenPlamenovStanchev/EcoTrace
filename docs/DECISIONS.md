@@ -30,6 +30,16 @@
 | ADR-025 | Verification notifications are post-commit, recipient-deduplicated, and best-effort | Owner-verified Day 09 | Persisted review identity supplies recipient-scoped deduplication; callback failure cannot reverse a committed decision and no outbox is claimed. |
 | ADR-026 | Content reports use parent-first locking and existing moderator permissions | Owner-verified Day 09 | Reporting rechecks public visibility under lock; resolving/dismissing requires report permission, and hiding requires both a resolve decision and the explicit visibility permission. |
 
+## ADR-027 — Versioned DRF adapter and public privacy boundary
+
+**Decision:** Introduce DRF only as a thin, model-free `apps.api` adapter under `/api/v1/`. Keep session authentication, JSON-only rendering, authenticated global defaults, fixed pagination, and explicit view-level `AllowAny` exceptions for public reads. Do not add JWT, token authentication, CORS changes, domain models, or API migrations.
+
+**Rationale:** Existing Django session/CSRF controls and domain selectors already establish the security boundary. API views must adapt, rather than recreate, visibility or workflow rules.
+
+**Consequences:** Public list/detail/statistics use `public_observations()`. HTML/JSON use `public_presentation()` for location concealment. GeoJSON uses `public_mappable_observations()` so eligible sensitive observations remain in non-geographic aggregates but are excluded from geographic output. Map work is bounded in SQL at 501 eligible rows, returning at most 500 features and explicit truncation metadata. User-specific statistics are request-user-only and use private/no-store cache controls.
+
+**Status:** Owner-confirmed final Day 10 verification: 561 default and 7 opt-in PostgreSQL concurrency cases passed. React/Leaflet/chart consumers, schema tooling, CORS policy changes, and API deployment remain undecided or planned.
+
 ## Secret remediation checklist
 
 The generated hardcoded development secret has been removed. Development reads `SECRET_KEY` from the ignored `.env`; keep only placeholders in `.env.example` and never copy real values into source, docs, test fixtures, screenshots or CI logs.

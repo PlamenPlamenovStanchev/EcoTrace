@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 from .models import Observation
 
 
@@ -11,9 +13,7 @@ def public_observations():
 
 def public_presentation(observation):
     """Allowlist fields safe for a public observation page."""
-    sensitive = observation.category.sensitive_location or (
-        observation.sensitive_location_override is True
-    )
+    sensitive = public_location_is_protected(observation)
     return {
         'title': observation.title,
         'description': observation.description,
@@ -25,3 +25,23 @@ def public_presentation(observation):
         'longitude': None if sensitive else observation.longitude,
         'location_protected': sensitive,
     }
+
+
+def public_location_is_protected(observation):
+    """Whether an observation's public presentation must conceal its location."""
+    return (
+        observation.category.sensitive_location
+        or observation.sensitive_location_override is True
+    )
+
+
+def public_mappable_observations():
+    """Return public observations whose coordinates are eligible for map presentation."""
+    return public_observations().filter(
+        latitude__isnull=False,
+        longitude__isnull=False,
+        category__sensitive_location=False,
+    ).filter(
+        Q(sensitive_location_override__isnull=True)
+        | Q(sensitive_location_override=False)
+    )

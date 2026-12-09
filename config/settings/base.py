@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
     'apps.core.apps.CoreConfig',
     'apps.accounts.apps.AccountsConfig',
     'apps.observations.apps.ObservationsConfig',
@@ -32,7 +33,24 @@ INSTALLED_APPS = [
     'apps.verification.apps.VerificationConfig',
     'apps.engagement.apps.EngagementConfig',
     'apps.notifications.apps.NotificationsConfig',
+    'apps.api.apps.ApiConfig',
 ]
+
+# API endpoints use the existing session and CSRF protection. Public API
+# endpoints must opt in explicitly with their own AllowAny permission class.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 25,
+}
 
 AUTH_USER_MODEL = 'accounts.User'
 LOGIN_URL = 'accounts:login'
