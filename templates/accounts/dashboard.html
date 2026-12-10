@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load vite %}
 {% block title %}Your EcoTrace dashboard{% endblock %}
 {% block content %}
   <section class="card">
@@ -7,9 +8,14 @@
     <p class="lead">Manage your private profile and observation drafts from one place.</p>
     <div class="action-row"><a class="button" href="{% url 'observations:create' %}">Create observation</a><a class="button button-secondary" href="{% url 'observations:my-list' %}">View my observations</a><a class="button button-secondary" href="{% url 'accounts:profile' %}">View your profile</a></div>
   </section>
-  <section class="info-grid" aria-label="Planned dashboard areas">
-    <article class="card"><h2>My observations</h2><p>You have {{ observation_count }} private observation{{ observation_count|pluralize }}.</p><p><a href="{% url 'observations:my-list' %}">Manage my observations</a></p></article>
-    <article class="card"><h2>Review updates</h2><p>Verification activity will be introduced in a later milestone.</p></article>
-    <article class="card"><h2>Personal summaries</h2><p>Future summaries will use real account data, not placeholder statistics.</p></article>
+  <section class="info-grid" aria-label="Dashboard areas">
+    <article class="card"><h2>My observations</h2><p><a href="{% url 'observations:my-list' %}">Manage my observations</a></p></article>
+    <article class="card"><h2>Review updates</h2><p>Track review activity and account updates in your notifications.</p></article>
   </section>
+  <section class="dashboard-analytics" data-react-island="personal-analytics" aria-label="Your analytics">
+    <article class="card"><h2>Your analytics</h2><p>Personal analytics are unavailable right now. Your observations, collections, and notifications remain available from this dashboard.</p></article>
+  </section>
+{% endblock %}
+{% block extra_scripts %}
+  {% vite_asset 'src/main.tsx' %}
 {% endblock %}

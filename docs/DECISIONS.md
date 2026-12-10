@@ -40,6 +40,16 @@
 
 **Status:** Owner-confirmed final Day 10 verification: 561 default and 7 opt-in PostgreSQL concurrency cases passed. React/Leaflet/chart consumers, schema tooling, CORS policy changes, and API deployment remain undecided or planned.
 
+## ADR-028 — Django staticfiles-backed React islands
+
+**Decision:** Keep Django Templates as the primary UI and add only same-origin React islands for the public map, public analytics, and authenticated current-user analytics. Build Vite output into ignored `static/frontend/` before `collectstatic`; use a non-dot manifest, Django static resolution, and route-specific dynamic imports.
+
+**Rationale:** Django retains routing, sessions, CSRF, authorization, and usable no-JavaScript fallbacks. A Vite manifest avoids hardcoded hashed names, while source-manifest and collected-manifest lookup supports development and production staticfiles storage. Dynamic imports avoid loading Leaflet or Chart.js on the home page or pages without islands.
+
+**Consequences:** The Node lockfile and `npm.cmd ci/typecheck/build` commands are part of the reproducible Windows workflow. The frontend build must precede `collectstatic`. Public islands use only public API contracts; private analytics remains request-user scoped and `no-store`. Leaflet popups use DOM APIs, and the map accepts only validated same-origin public-detail links. OSM attribution is required; tile availability remains external, with controlled manual recovery rather than automatic retries or provider bypasses. Browser/runtime verification remains an owner obligation.
+
+**Status:** Owner-verified Day 11 quality gate: 573 default tests passed in 499.95 seconds and 7 opt-in local PostgreSQL concurrency tests passed in 11.94 seconds (580 successful cases across separate suites, zero failures). The PostgreSQL suite requires `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` with the established loopback `development_postgres` test infrastructure; it is not part of default collection. Dedicated frontend automation, Playwright, CI/CD, OAuth, and deployment remain pending.
+
 ## Secret remediation checklist
 
 The generated hardcoded development secret has been removed. Development reads `SECRET_KEY` from the ignored `.env`; keep only placeholders in `.env.example` and never copy real values into source, docs, test fixtures, screenshots or CI logs.

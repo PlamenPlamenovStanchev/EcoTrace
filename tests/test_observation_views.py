@@ -203,7 +203,9 @@ def test_personal_list_handles_malformed_filters_and_empty_state(client, owner):
     assert response.context['selected_status'] == ''
 
 
-def test_dashboard_shows_only_authenticated_users_observation_count(client, owner, expert, category):
+def test_dashboard_analytics_uses_only_authenticated_users_observation_count(
+    client, owner, expert, category,
+):
     Observation.objects.create(
         owner=owner,
         category=category,
@@ -220,8 +222,11 @@ def test_dashboard_shows_only_authenticated_users_observation_count(client, owne
     )
     client.force_login(owner)
 
-    response = client.get(reverse('accounts:dashboard'))
+    dashboard_response = client.get(reverse('accounts:dashboard'))
+    statistics_response = client.get(reverse('v1:my-statistics'), {'user': expert.pk})
 
-    assert response.status_code == 200
-    assert response.context['observation_count'] == 1
-    assert 'You have 1 private observation.' in response.content.decode()
+    assert dashboard_response.status_code == 200
+    assert 'data-react-island="personal-analytics"' in dashboard_response.content.decode()
+    assert 'Personal analytics are unavailable right now.' in dashboard_response.content.decode()
+    assert statistics_response.status_code == 200
+    assert statistics_response.json()['total_observations'] == 1

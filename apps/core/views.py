@@ -7,3 +7,11 @@ class HomeView(TemplateView):
 
 class AboutView(TemplateView):
     template_name = 'core/about.html'
+
+
+class PublicMapView(TemplateView):
+    template_name = 'core/public_map.html'
+
+
+class PublicStatisticsView(TemplateView):
+    template_name = 'core/public_statistics.html'

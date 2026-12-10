@@ -1,0 +1,13 @@
+.analytics { display: grid; gap: 1.5rem; }
+.analytics__summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.analytics__metric, .analytics__chart { padding: 1.25rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); box-shadow: var(--shadow); }
+.analytics__metric h2, .analytics__chart h2 { margin-top: 0; font-size: 1.1rem; }
+.analytics__metric-value { margin: 0; color: var(--forest-green); font-size: 2rem; font-weight: 800; }
+.analytics__chart { min-width: 0; }
+.analytics__canvas { position: relative; min-height: 20rem; }
+.analytics__list { margin: 1rem 0 0; padding-left: 1.25rem; }
+.analytics__state { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--pale-mint); }
+.dashboard-analytics { margin-top: 1.5rem; }
+.analytics__state--error { border-color: var(--danger); background: var(--danger-bg); }
+.analytics__retry { margin-top: .75rem; }
+@media (max-width: 720px) { .analytics__summary { grid-template-columns: 1fr; } .analytics__canvas { min-height: 17rem; } }

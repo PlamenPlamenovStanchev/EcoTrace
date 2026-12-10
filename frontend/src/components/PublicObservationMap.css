@@ -1,0 +1,10 @@
+.public-map { display: grid; gap: 1rem; }
+.public-map__heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+.public-map__heading h1 { margin: 0; }
+.public-map__heading .eyebrow { margin: 0 0 .25rem; }
+.public-map__notice { max-width: 34rem; margin: 0; padding: .65rem .8rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--pale-mint); color: var(--ink); }
+.public-map__retry { margin-left: .5rem; padding: .35rem .6rem; }
+.public-map__status { min-height: 1.55rem; margin: 0; color: var(--muted-ink); }
+.public-map__canvas { min-height: 28rem; border: 1px solid var(--border); border-radius: .5rem; box-shadow: var(--shadow); }
+.public-map__canvas .leaflet-popup-content p { margin: .35rem 0 .6rem; }
+@media (max-width: 640px) { .public-map__canvas { min-height: 22rem; } }

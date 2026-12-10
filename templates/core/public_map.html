@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% load vite %}
+{% block title %}Explore public observations | EcoTrace{% endblock %}
+{% block content %}
+  <div data-react-island="public-observation-map">
+    <section class="card" aria-labelledby="public-map-fallback-heading">
+      <p class="eyebrow">Verified public observations</p>
+      <h1 id="public-map-fallback-heading">Explore observations on a map</h1>
+      <p>Interactive mapping is unavailable right now. You can still explore verified public observations in the list.</p>
+      <a class="button" href="{% url 'observations:public-list' %}">Explore observations</a>
+    </section>
+  </div>
+{% endblock %}
+{% block extra_scripts %}
+  {% vite_asset 'src/main.tsx' %}
+{% endblock %}

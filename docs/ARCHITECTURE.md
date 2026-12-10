@@ -19,7 +19,7 @@ EcoTrace/
 │   ├── engagement/
 │   ├── notifications/
 │   └── api/
-├── frontend/                       # P1 React-island source and npm lockfile
+├── frontend/                       # React-island source and npm lockfile
 ├── templates/                      # Existing root template directory
 ├── static/                         # Bootstrap source static assets, not build output
 ├── tests/                          # Cross-app integration tests
@@ -129,6 +129,20 @@ Public observation list/detail and public statistics all begin with `public_obse
 GeoJSON uses longitude-first Point coordinates and only five feature properties: public observation ID, title, category, observation date, and the existing safe public detail URL. Ordered eligible map rows are sliced at 501 in SQL; the first 500 become features and the extra row sets `metadata.truncated`. Public statistics aggregate in the ORM to a total, name-ordered category counts, and twelve zero-filled timezone-aware calendar months. Current-user statistics aggregate only the request user's observation statuses, collections, and unread notifications, with all status buckets returned in enum order.
 
 Owner-confirmed final Day 10 verification is 561 default tests in 378.49 seconds and 7 opt-in PostgreSQL concurrency tests in 11.07 seconds. The 48 Day 10 API cases reconcile exactly with the prior 513-test default baseline. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed. Browser smoke confirmed public and protected response behavior, GeoJSON empty-state metadata, current-user data, and no-store caching; automated tests cover non-empty-map and sensitive-location scenarios.
+
+## Day 11 frontend integration
+
+EcoTrace remains a hybrid Django Templates plus React-islands application, not an SPA. Django owns routing, rendering, session authentication, CSRF, and domain authorization. React mounts only into explicit hosts on `/map/`, `/statistics/`, and the authenticated `/accounts/dashboard/`; each host contains server-rendered fallback content that remains useful when a frontend asset is unavailable.
+
+`frontend/` uses the lockfile-resolved React 19.3.1, React DOM 19.3.1, TypeScript 5.9.3, Vite 7.3.8, `@vitejs/plugin-react` 5.2.0, Leaflet 1.9.4 with `@types/leaflet` 1.9.23, Chart.js 4.6.3, and react-chartjs-2 6.0.0. A typed native-fetch client uses relative same-origin `/api/v1/` URLs, session credentials, runtime response-contract validation, typed request errors, and `AbortSignal` cancellation. Public islands call public endpoints only. Personal analytics calls only the request-user statistics endpoint; it accepts no user ID and is explicitly `no-store`.
+
+Vite writes hashed output and `frontend/manifest.json` beneath ignored `static/frontend/`. The template tag reads the source manifest when available and falls back to the collected-staticfiles manifest. It resolves every manifest asset through Django staticfiles rather than hardcoding hashes. Vite's `/static/frontend/` base keeps dynamic JavaScript/CSS imports and emitted Leaflet images compatible with `STATIC_URL`; the build must run before `collectstatic`. `collectstatic` must include the non-dot manifest file and all dynamic chunks before deployment.
+
+The entry loader mounts route-specific dynamic imports only when an island host exists. The home page has no frontend entry request. Current measured output is a 223.71 KB / 69.89 KB gzip main loader, 152.60 KB / 44.64 KB gzip map chunk, 188.96 KB / 65.70 KB gzip shared analytics chunk, and 3.15 KB / 2.64 KB public/personal analytics chunks. This reduces the old 574.05 KB / 182.63 KB gzip single entry, but it does not make every route's total transfer equal to the main loader.
+
+The public map consumes only the privacy-filtered GeoJSON contract, converts longitude/latitude deliberately for Leaflet, and creates popup DOM nodes without injected API HTML. Detail links are constrained to valid same-origin public-observation paths. It supports loading, empty, API-error, truncation, and tile-failure states; a tile error preserves markers and exposes only controlled manual background recovery. OSM tile delivery remains an external dependency. Public and personal analytics provide responsive charts with accessible text summaries and accurate zero-data states. `static/images/favicon.svg` is a local static asset.
+
+Owner-confirmed Day 11 evidence covers npm installation/build/typecheck, focused Django tests, Django checks, collection/static discovery, real-map and chart browser smoke, responsive dashboard charts, route-specific dynamic chunk loading, and public/private API responses. The technical quality gate passed with 573 default tests in 499.95 seconds (12 net additions over Day 10's 561) and 7 opt-in local PostgreSQL concurrency tests in 11.94 seconds: 580 successful cases across the two distinct suites and zero failures. The obsolete dashboard context-count test was corrected to exercise the accepted current-user statistics contract and owner isolation; no business-logic defect was found. PostgreSQL concurrency tests require `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` and use only the loopback `development_postgres` test infrastructure; that opt-in was removed before the default regression. No deployment claim is implied. Dedicated frontend automated tests, Playwright, CI/CD, Google OAuth, and production deployment remain pending.
 
 ## Engineering workflow
 

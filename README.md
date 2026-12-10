@@ -14,7 +14,7 @@ Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden p
 
 The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
 
-Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, React islands, and CI remain pending.
+Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. Cloud/R2 storage, production deployment, and CI remain pending.
 
 ## Day 07 verification workflow
 
@@ -42,7 +42,7 @@ Owner-confirmed final evidence: 513 default tests passed in 373.80 seconds and 7
 
 ## Approved architecture
 
-EcoTrace is planned as a modular Django monolith. Django Templates remain the primary frontend. React islands are a later P1 enhancement for interactive map and analytics components.
+EcoTrace is a modular Django monolith. Django Templates remain the primary frontend, with same-origin React islands for the public map and analytics components.
 
 - Django applications live under `apps/`.
 - `apps.core` provides the initial core application and retains the Django app label `core`.
@@ -214,8 +214,31 @@ The observation serializer is an explicit allowlist: ID, title, description, cat
 
 The map query uses the shared public-mappable selector, deterministic `-observed_at`, `-pk` ordering, and a SQL-level limit of 501 eligible rows: one extra row determines `metadata.truncated` while the response emits no more than 500 features. `/api/v1/me/statistics/` has no user-ID parameter, is derived only from the authenticated request user, and sends private/no-store cache controls. Statistics use database aggregation; public monthly buckets and private status buckets include predictable zero counts.
 
-Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12, GeoJSON map 13, statistics 12, and integration 5 passing cases: **48 additions exactly**. The owner-confirmed final default regression is **561 passed in 378.49 seconds**; this reconciles the Day 09 baseline of 513 plus 48 Day 10 additions. The separate PostgreSQL concurrency run passed **7 cases in 11.07 seconds**. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed; browser smoke confirmed public `200`, anonymous protected `403`, authenticated root/personal-statistics `200`, GeoJSON empty metadata, and private/no-store personal statistics. React, Leaflet, chart UI, CI, and cloud deployment remain uncompleted.
+Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12, GeoJSON map 13, statistics 12, and integration 5 passing cases: **48 additions exactly**. The owner-confirmed final default regression is **561 passed in 378.49 seconds**; this reconciles the Day 09 baseline of 513 plus 48 Day 10 additions. The separate PostgreSQL concurrency run passed **7 cases in 11.07 seconds**. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed; browser smoke confirmed public `200`, anonymous protected `403`, authenticated root/personal-statistics `200`, GeoJSON empty metadata, and private/no-store personal statistics. Day 11 adds the accepted React, Leaflet, and chart UI described below; CI and cloud deployment remain pending.
 
 ## Planned functionality
 
-Future owner-approved work includes React islands, CI, cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
+Future owner-approved work includes CI, cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
+
+## Day 11 frontend islands
+
+Django remains the application, authentication, and routing authority. React is used only for same-origin islands: the public map at `/map/`, public analytics at `/statistics/`, and private current-user analytics at `/accounts/dashboard/`. Every island has useful server-rendered fallback content when JavaScript or a frontend build is unavailable.
+
+The frontend source is `frontend/`, using React 19.3.1, React DOM 19.3.1, TypeScript 5.9.3, Vite 7.3.8, `@vitejs/plugin-react` 5.2.0, Leaflet 1.9.4 with `@types/leaflet` 1.9.23, Chart.js 4.6.3, and react-chartjs-2 6.0.0. Exact resolved versions are locked in `frontend/package-lock.json`. Use Windows-compatible commands:
+
+```powershell
+Set-Location frontend
+cmd.exe /d /c npm.cmd ci --cache .npm-cache
+cmd.exe /d /c npm.cmd run typecheck
+cmd.exe /d /c npm.cmd run build --cache .npm-cache
+Set-Location ..
+.\.venv\Scripts\python.exe manage.py collectstatic --noinput
+```
+
+The Vite build must finish before `collectstatic`: it writes the manifest, hashed JavaScript/CSS chunks, and Leaflet image assets into ignored `static/frontend/`. Django resolves the manifest without hardcoded hashes and also falls back to collected staticfiles. Route-specific dynamic imports mean the home page loads no frontend JavaScript; map and analytics chunks load only on pages with their corresponding island. The prior single entry was 574.05 KB minified / 182.63 KB gzip. The current main loader is 223.71 KB / 69.89 KB gzip; the map chunk is 152.60 KB / 44.64 KB gzip; the shared analytics chunk is 188.96 KB / 65.70 KB gzip; public and personal analytics entry chunks are 3.15 KB and 2.64 KB. The smaller main entry is not the total size for every route.
+
+The typed native-fetch client uses relative same-origin URLs, session credentials, runtime contract validation, typed HTTP/network/response errors, and `AbortSignal` cancellation. Public islands consume only public API contracts. Personal statistics have no user-ID parameter and retain `cache: 'no-store'`. Public map features come only from the privacy-filtered GeoJSON endpoint: sensitive or non-public locations are never reconstructed. Popups use DOM nodes rather than injected HTML and accept only same-origin public-observation detail paths.
+
+The map shows loading, empty, API-error, truncation, and background-tile failure states. A tile failure does not remove returned markers or links and offers only a controlled manual background retry; OpenStreetMap availability remains external. Charts include accessible text summaries, accurate zero-data states, and responsive layouts. The local `static/images/favicon.svg` is served through Django staticfiles. Dedicated frontend automated tests, Playwright, CI/CD, Google OAuth, and deployment remain pending.
+
+The Day 11 technical quality gate passed with **573 default tests in 499.95 seconds** (12 net additions over the 561-test Day 10 baseline) and **7 opt-in local PostgreSQL concurrency tests in 11.94 seconds**, for **580 successful cases across the two separate suites** and zero failures. The obsolete dashboard context assertion was corrected to verify the accepted current-user statistics architecture and owner isolation; it did not identify a business-logic defect. PostgreSQL concurrency tests require `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` and use only the established loopback `development_postgres` test infrastructure; the variable was removed before the default regression.

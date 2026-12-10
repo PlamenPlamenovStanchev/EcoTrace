@@ -35,6 +35,8 @@ def test_public_pages_use_the_shared_base_and_anonymous_navigation(client):
     assert 'Sign in' in content
     assert 'Dashboard' not in content
     assert 'css/ecotrace.css' in content
+    assert 'images/favicon.svg' in content
+    assert 'data-react-island' not in content
 
 
 def test_authenticated_navigation_includes_post_logout_form(client, owner):

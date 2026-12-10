@@ -5,6 +5,8 @@
       <a href="{% url 'core:home' %}">Home</a>
       <a href="{% url 'core:about' %}">About</a>
       <a href="{% url 'observations:public-list' %}">Explore observations</a>
+      <a href="{% url 'core:public-map' %}">Explore map</a>
+      <a href="{% url 'core:public-statistics' %}">Statistics</a>
       {% if user.is_authenticated %}
         <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
         <a href="{% url 'observations:my-list' %}">My observations</a>

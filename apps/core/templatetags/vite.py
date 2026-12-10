@@ -1,0 +1,53 @@
+"""Template integration for Vite-generated, Django-collected assets."""
+
+import json
+from pathlib import Path
+
+from django import template
+from django.contrib.staticfiles import finders
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.templatetags.static import static
+from django.utils.html import format_html, format_html_join
+
+
+register = template.Library()
+MANIFEST_PATH = 'frontend/manifest.json'
+ASSET_PREFIX = 'frontend/'
+
+
+def _manifest_entry(entry_name: str) -> dict[str, object] | None:
+    manifest_file = finders.find(MANIFEST_PATH)
+
+    try:
+        if manifest_file:
+            manifest = json.loads(Path(manifest_file).read_text(encoding='utf-8'))
+        else:
+            with staticfiles_storage.open(MANIFEST_PATH) as manifest_handle:
+                manifest = json.load(manifest_handle)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    entry = manifest.get(entry_name)
+    return entry if isinstance(entry, dict) else None
+
+
+@register.simple_tag
+def vite_asset(entry_name: str) -> str:
+    """Render an island's manifest-listed CSS and module script when available."""
+    entry = _manifest_entry(entry_name)
+    if not entry or not isinstance(entry.get('file'), str):
+        return ''
+
+    styles = entry.get('css', [])
+    if not isinstance(styles, list) or not all(isinstance(asset, str) for asset in styles):
+        styles = []
+    style_tags = format_html_join(
+        '',
+        '<link rel="stylesheet" href="{}">',
+        ((static(f'{ASSET_PREFIX}{asset}'),) for asset in styles),
+    )
+    script_tag = format_html(
+        '<script type="module" src="{}"></script>',
+        static(f'{ASSET_PREFIX}{entry["file"]}'),
+    )
+    return format_html('{}{}', style_tags, script_tag)
