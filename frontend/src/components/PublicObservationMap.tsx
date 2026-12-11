@@ -16,11 +16,15 @@ L.Icon.Default.mergeOptions({
 });
 
 function publicDetailPath(detailUrl: string): string | null {
-  const url = new URL(detailUrl, window.location.origin);
-  if (url.origin !== window.location.origin || !/^\/observations\/\d+\/$/.test(url.pathname)) {
+  try {
+    const url = new URL(detailUrl, window.location.origin);
+    if (url.origin !== window.location.origin || !/^\/observations\/\d+\/$/.test(url.pathname)) {
+      return null;
+    }
+    return url.pathname;
+  } catch {
     return null;
   }
-  return url.pathname;
 }
 
 function popupContent(title: string, category: string, observedOn: string, detailUrl: string) {

@@ -57,6 +57,10 @@ test-results/
 *.p12
 *.pfx
 
+# Downloaded Google OAuth client credentials (keep outside the repository or in .local/)
+client_secret*.json
+google-oauth-client*.json
+
 # Operating system
 .DS_Store
 Thumbs.db

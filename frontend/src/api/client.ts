@@ -120,8 +120,18 @@ function isNullableString(value: unknown): value is string | null {
   return typeof value === 'string' || value === null;
 }
 
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isNullableCoordinate(value: unknown, minimum: number, maximum: number): value is string | null {
+  if (value === null || typeof value !== 'string' || !value.trim()) return value === null;
+  const coordinate = Number(value);
+  return Number.isFinite(coordinate) && coordinate >= minimum && coordinate <= maximum;
+}
+
 function isCountRow(value: unknown, key: 'category' | 'month'): boolean {
-  return isRecord(value) && typeof value[key] === 'string' && typeof value.count === 'number';
+  return isRecord(value) && typeof value[key] === 'string' && isNonNegativeInteger(value.count);
 }
 
 function isPublicObservation(value: unknown): value is PublicObservation {
@@ -133,14 +143,14 @@ function isPublicObservation(value: unknown): value is PublicObservation {
     && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')
     && typeof value.observed_at === 'string'
     && isNullableString(value.region_label)
-    && isNullableString(value.latitude)
-    && isNullableString(value.longitude)
+    && isNullableCoordinate(value.latitude, -90, 90)
+    && isNullableCoordinate(value.longitude, -180, 180)
     && typeof value.location_protected === 'boolean';
 }
 
 function isObservationPage(value: unknown): value is PaginatedResponse<PublicObservation> {
   return isRecord(value)
-    && typeof value.count === 'number'
+    && isNonNegativeInteger(value.count)
     && isNullableString(value.next)
     && isNullableString(value.previous)
     && Array.isArray(value.results)
@@ -152,8 +162,8 @@ function isPublicObservationMap(value: unknown): value is PublicObservationMap {
     return false;
   }
   if (!isRecord(value.metadata)
-    || typeof value.metadata.limit !== 'number'
-    || typeof value.metadata.returned !== 'number'
+    || !isNonNegativeInteger(value.metadata.limit)
+    || !isNonNegativeInteger(value.metadata.returned)
     || typeof value.metadata.truncated !== 'boolean') {
     return false;
   }
@@ -164,7 +174,12 @@ function isPublicObservationMap(value: unknown): value is PublicObservationMap {
     && feature.geometry.type === 'Point'
     && Array.isArray(feature.geometry.coordinates)
     && feature.geometry.coordinates.length === 2
-    && feature.geometry.coordinates.every((coordinate) => typeof coordinate === 'number')
+    && Number.isFinite(feature.geometry.coordinates[0])
+    && Number.isFinite(feature.geometry.coordinates[1])
+    && feature.geometry.coordinates[0] >= -180
+    && feature.geometry.coordinates[0] <= 180
+    && feature.geometry.coordinates[1] >= -90
+    && feature.geometry.coordinates[1] <= 90
     && isRecord(feature.properties)
     && typeof feature.properties.observation_id === 'number'
     && typeof feature.properties.title === 'string'
@@ -175,7 +190,7 @@ function isPublicObservationMap(value: unknown): value is PublicObservationMap {
 
 function isPublicStatistics(value: unknown): value is PublicStatistics {
   return isRecord(value)
-    && typeof value.total_observations === 'number'
+    && isNonNegativeInteger(value.total_observations)
     && Array.isArray(value.by_category)
     && value.by_category.every((row) => isCountRow(row, 'category'))
     && Array.isArray(value.by_month)
@@ -188,20 +203,25 @@ const observationStatuses = new Set<ObservationStatus>([
 
 function isCurrentUserStatistics(value: unknown): value is CurrentUserStatistics {
   return isRecord(value)
-    && typeof value.total_observations === 'number'
-    && typeof value.private_collections === 'number'
-    && typeof value.unread_notifications === 'number'
+    && isNonNegativeInteger(value.total_observations)
+    && isNonNegativeInteger(value.private_collections)
+    && isNonNegativeInteger(value.unread_notifications)
     && Array.isArray(value.by_status)
     && value.by_status.every((row) => isRecord(row)
-      && typeof row.count === 'number'
+      && isNonNegativeInteger(row.count)
       && typeof row.status === 'string'
       && observationStatuses.has(row.status as ObservationStatus));
+}
+
+function isAbortError(error: unknown): error is DOMException {
+  return error instanceof DOMException && error.name === 'AbortError';
 }
 
 async function readJson(response: Response, url: string): Promise<unknown> {
   try {
     return await response.json();
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error;
     throw new ApiResponseError(url, 'expected a JSON body.');
   }
 }
@@ -221,7 +241,7 @@ async function getJson<T>(
       cache: options.cache,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (isAbortError(error)) {
       throw error;
     }
     throw new ApiNetworkError(url, { cause: error });

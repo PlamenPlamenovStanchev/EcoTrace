@@ -48,7 +48,17 @@
 
 **Consequences:** The Node lockfile and `npm.cmd ci/typecheck/build` commands are part of the reproducible Windows workflow. The frontend build must precede `collectstatic`. Public islands use only public API contracts; private analytics remains request-user scoped and `no-store`. Leaflet popups use DOM APIs, and the map accepts only validated same-origin public-detail links. OSM attribution is required; tile availability remains external, with controlled manual recovery rather than automatic retries or provider bypasses. Browser/runtime verification remains an owner obligation.
 
-**Status:** Owner-verified Day 11 quality gate: 573 default tests passed in 499.95 seconds and 7 opt-in local PostgreSQL concurrency tests passed in 11.94 seconds (580 successful cases across separate suites, zero failures). The PostgreSQL suite requires `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` with the established loopback `development_postgres` test infrastructure; it is not part of default collection. Dedicated frontend automation, Playwright, CI/CD, OAuth, and deployment remain pending.
+**Status:** Owner-verified Day 11 quality gate: 573 default tests passed in 499.95 seconds and 7 opt-in local PostgreSQL concurrency tests passed in 11.94 seconds (580 successful cases across separate suites, zero failures). The PostgreSQL suite requires `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` with the established loopback `development_postgres` test infrastructure; it is not part of default collection. Dedicated frontend automation, Playwright, CI/CD, and deployment remain pending.
+
+## ADR-029 — Optional provider-only Google OAuth boundary
+
+**Decision:** Add `django-allauth[socialaccount]==65.23.0` as a runtime dependency while retaining EcoTrace's custom user model and Django username/password routes. Enable Google only through complete environment configuration. Register a single settings-backed provider app, include only Google provider URLs, and use a social adapter that rejects unverified/missing emails, local-email collisions, and authenticated-session social completion.
+
+**Rationale:** Google sign-in is optional and must not weaken established ownership, validation, session, or privilege controls. A provider-only route surface prevents allauth's general account-management and connection routes from bypassing EcoTrace policy. Environment configuration supports local and production setup without committing credentials or duplicating them in the database.
+
+**Consequences:** OAuth initiation is POST/CSRF protected; allauth state validation and PKCE remain enabled; scopes are limited to `openid`, `email`, and `profile`; offline access and token persistence are disabled. New users receive normalized email, generated unique username, and no elevated role. The default test profile is OAuth-disabled and explicitly skips four enabled-only route tests; `testing_google_oauth` uses dummy credentials and executes them. Any worker image must be rebuilt when the runtime lock changes. Production OAuth verification remains pending.
+
+**Status:** Owner-confirmed focused and real-local-browser evidence is recorded for Day 12. The final quality gate passed with zero failures: 591 default passes and 4 intentional skips in 395.88 seconds, 10 dedicated Google-enabled passes in 2.34 seconds, and 7 opt-in PostgreSQL concurrency passes in 12.19 seconds. These are 608 successful executions with six overlapping adapter cases, or 602 distinct passing cases. `pip check`, four Django settings checks, and migration dry-run passed; the PostgreSQL opt-in was removed afterward. Production OAuth verification remains pending.
 
 ## Secret remediation checklist
 

@@ -1,19 +1,24 @@
 """Explicit local PostgreSQL integration settings.
 
-This profile intentionally reads only ``.local/compose.dev.env``. It never
-reads ``DATABASE_URL`` and only accepts a loopback host, preventing an
-accidental connection to Neon or another remote/production database.
+This profile reads local infrastructure values from ``.local/compose.dev.env``
+and optional application settings from the root ``.env``. It never reads
+``DATABASE_URL`` and only accepts a loopback host, preventing an accidental
+connection to Neon or another remote/production database.
 """
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *
+from .oauth import configure_google_oauth
 
 
 LOCAL_INFRA_ENV_FILE = BASE_DIR / '.local' / 'compose.dev.env'
 env = environ.Env()
 environ.Env.read_env(LOCAL_INFRA_ENV_FILE)
+environ.Env.read_env(BASE_DIR / '.env')
+
+configure_google_oauth(globals(), env)
 
 
 def _required(name: str) -> str:

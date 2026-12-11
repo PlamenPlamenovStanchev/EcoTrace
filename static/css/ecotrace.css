@@ -57,6 +57,8 @@ input:disabled, textarea:disabled { background: #e9eeeb; color: #3e5149; cursor:
 .help-text { color: var(--muted-ink); font-size: .92rem; margin: .3rem 0 0; }
 .field-errors, .non-field-errors { color: var(--danger); font-weight: 700; margin-top: .35rem; }
 .field-errors ul, .non-field-errors ul { margin: 0; padding-left: 1.25rem; }
+.alternative-login { border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; text-align: center; }
+.alternative-login p { color: var(--muted-ink); margin: 0 0 .75rem; }
 .message-stack { margin-top: 1rem; }
 .message { border-left: 4px solid var(--leaf-green); padding: .75rem 1rem; background: var(--pale-mint); }
 .message-error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }

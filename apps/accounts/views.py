@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.conf import settings
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
@@ -6,6 +8,15 @@ from django.views.generic import TemplateView
 from django.views.generic.edit import FormView, UpdateView
 
 from .forms import ProfileForm, RegistrationForm
+
+
+class EcoTraceLoginView(auth_views.LoginView):
+    """Render the existing password form with an optional Google action."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['google_oauth_enabled'] = settings.GOOGLE_OAUTH_ENABLED
+        return context
 
 
 class RegistrationView(FormView):

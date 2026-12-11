@@ -59,3 +59,24 @@ def test_vite_asset_is_empty_when_manifest_is_missing(monkeypatch):
     monkeypatch.setattr(vite, 'staticfiles_storage', StaticfilesStorageStub(None))
 
     assert vite.vite_asset('src/main.tsx') == ''
+
+
+def test_vite_asset_ignores_manifest_with_an_unexpected_root_structure(monkeypatch):
+    monkeypatch.setattr(vite.finders, 'find', lambda path: None)
+    monkeypatch.setattr(vite, 'staticfiles_storage', StaticfilesStorageStub('[]'))
+
+    assert vite.vite_asset('src/main.tsx') == ''
+
+
+def test_vite_asset_ignores_malformed_entries_and_invalid_required_assets(tmp_path, monkeypatch):
+    manifest_path = tmp_path / 'manifest.json'
+    monkeypatch.setattr(vite.finders, 'find', lambda path: str(manifest_path))
+
+    for manifest in (
+        {'src/main.tsx': []},
+        {'src/main.tsx': {}},
+        {'src/main.tsx': {'file': ''}},
+        {'src/main.tsx': {'file': '../outside.js'}},
+    ):
+        manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+        assert vite.vite_asset('src/main.tsx') == ''

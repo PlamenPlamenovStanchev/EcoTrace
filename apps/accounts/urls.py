@@ -4,6 +4,7 @@ from django.urls import path
 from .forms import EcoTraceAuthenticationForm
 from .views import (
     DashboardView,
+    EcoTraceLoginView,
     ProfileDetailView,
     ProfileUpdateView,
     RegistrationView,
@@ -16,7 +17,7 @@ urlpatterns = [
     path('register/', RegistrationView.as_view(), name='register'),
     path(
         'login/',
-        auth_views.LoginView.as_view(
+        EcoTraceLoginView.as_view(
             authentication_form=EcoTraceAuthenticationForm,
             redirect_authenticated_user=True,
         ),

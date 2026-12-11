@@ -2,6 +2,7 @@ import environ
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *
+from .oauth import configure_google_oauth
 
 env = environ.Env()
 
@@ -41,6 +42,8 @@ CSRF_TRUSTED_ORIGINS = env.list(
     'CSRF_TRUSTED_ORIGINS',
     default=[],
 )
+
+configure_google_oauth(globals(), env)
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

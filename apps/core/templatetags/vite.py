@@ -15,6 +15,15 @@ MANIFEST_PATH = 'frontend/manifest.json'
 ASSET_PREFIX = 'frontend/'
 
 
+def _is_asset_path(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and not value.startswith(('/', '\\'))
+        and '..' not in value.split('/')
+    )
+
+
 def _manifest_entry(entry_name: str) -> dict[str, object] | None:
     manifest_file = finders.find(MANIFEST_PATH)
 
@@ -24,9 +33,11 @@ def _manifest_entry(entry_name: str) -> dict[str, object] | None:
         else:
             with staticfiles_storage.open(MANIFEST_PATH) as manifest_handle:
                 manifest = json.load(manifest_handle)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
         return None
 
+    if not isinstance(manifest, dict):
+        return None
     entry = manifest.get(entry_name)
     return entry if isinstance(entry, dict) else None
 
@@ -35,11 +46,11 @@ def _manifest_entry(entry_name: str) -> dict[str, object] | None:
 def vite_asset(entry_name: str) -> str:
     """Render an island's manifest-listed CSS and module script when available."""
     entry = _manifest_entry(entry_name)
-    if not entry or not isinstance(entry.get('file'), str):
+    if not entry or not _is_asset_path(entry.get('file')):
         return ''
 
     styles = entry.get('css', [])
-    if not isinstance(styles, list) or not all(isinstance(asset, str) for asset in styles):
+    if not isinstance(styles, list) or not all(_is_asset_path(asset) for asset in styles):
         styles = []
     style_tags = format_html_join(
         '',

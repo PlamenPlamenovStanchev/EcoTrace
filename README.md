@@ -47,7 +47,7 @@ EcoTrace is a modular Django monolith. Django Templates remain the primary front
 - Django applications live under `apps/`.
 - `apps.core` provides the initial core application and retains the Django app label `core`.
 - Settings use `config.settings.development`, `testing`, `development_postgres`, and `production` modules built on `base`.
-- Default development uses local SQLite. An explicit PostgreSQL/Redis Docker profile and Linux Celery worker exist; Neon, Cloudflare R2, Google OAuth, and OpenRouter remain later milestones.
+- Default development uses local SQLite. An explicit PostgreSQL/Redis Docker profile and Linux Celery worker exist; Google OAuth is an optional, disabled-by-default local integration. Neon, Cloudflare R2, and OpenRouter remain later milestones.
 - Heroku is the preferred deployment provider; Render is the alternative. Neither is configured.
 
 See the architecture and decision records in `docs/` for planned boundaries and operational constraints.
@@ -103,6 +103,24 @@ ALLOWED_HOSTS=localhost,127.0.0.1
 
 No cloud credentials are needed for the current bootstrap.
 
+## Optional Google OAuth
+
+`django-allauth[socialaccount]==65.23.0` provides an optional Google sign-in path without replacing EcoTrace username/password registration, login, POST-only logout, profiles, roles, or session authentication. It is disabled unless all three variables are deliberately configured in the selected runtime environment:
+
+```text
+GOOGLE_OAUTH_ENABLED=True
+GOOGLE_OAUTH_CLIENT_ID=<Google OAuth web-client ID>
+GOOGLE_OAUTH_CLIENT_SECRET=<Google OAuth web-client secret>
+```
+
+When enabled, incomplete credentials cause a startup configuration error without revealing their values. Use one settings-backed provider configuration; do not create a duplicate allauth `SocialApp` database record. In Google Cloud, create a Web application OAuth client, configure only `openid`, `email`, and `profile`, and add this exact local authorized redirect URI:
+
+```text
+http://127.0.0.1:8000/accounts/google/login/callback/
+```
+
+Do not commit downloaded Google credential JSON files or real client credentials. Store downloaded credential files outside the repository or in ignored `.local/`. The default testing profile ignores real OAuth environment variables. The dedicated `config.settings.testing_google_oauth` profile supplies dummy credentials only.
+
 ## Database, roles, and settings selection
 
 `manage.py`, WSGI, and ASGI default to development settings. Production deployment must explicitly set `DJANGO_SETTINGS_MODULE=config.settings.production` and provide the mandatory production environment variables.
@@ -140,7 +158,7 @@ docker compose --env-file .local/compose.dev.env -f compose.dev.yaml config --qu
 docker compose --env-file .local/compose.dev.env -f compose.dev.yaml up -d postgres redis
 ```
 
-`compose.dev.yaml` defines only loopback-bound PostgreSQL (`127.0.0.1:5433`) and Redis (`127.0.0.1:6380`) services, their named volumes, and the `ecotrace_dev` network. It never consumes root `.env`. `config.settings.development_postgres` reads the selected `.local/compose.dev.env`, uses the dedicated `ecotrace_dev` database, and stores private objects beneath ignored `media/private-postgres/`, separate from SQLite development media.
+`compose.dev.yaml` defines only loopback-bound PostgreSQL (`127.0.0.1:5433`) and Redis (`127.0.0.1:6380`) services, their named volumes, and the `ecotrace_dev` network. `config.settings.development_postgres` reads local infrastructure first from `.local/compose.dev.env`, then optional application configuration from root `.env`; it never uses `DATABASE_URL`, and accepts only loopback PostgreSQL and Redis hosts. It uses the dedicated `ecotrace_dev` database and stores private objects beneath ignored `media/private-postgres/`, separate from SQLite development media.
 
 Do not migrate this database until the owner has reviewed the target. After explicit approval, inspect first and then run:
 
@@ -239,6 +257,20 @@ The Vite build must finish before `collectstatic`: it writes the manifest, hashe
 
 The typed native-fetch client uses relative same-origin URLs, session credentials, runtime contract validation, typed HTTP/network/response errors, and `AbortSignal` cancellation. Public islands consume only public API contracts. Personal statistics have no user-ID parameter and retain `cache: 'no-store'`. Public map features come only from the privacy-filtered GeoJSON endpoint: sensitive or non-public locations are never reconstructed. Popups use DOM nodes rather than injected HTML and accept only same-origin public-observation detail paths.
 
-The map shows loading, empty, API-error, truncation, and background-tile failure states. A tile failure does not remove returned markers or links and offers only a controlled manual background retry; OpenStreetMap availability remains external. Charts include accessible text summaries, accurate zero-data states, and responsive layouts. The local `static/images/favicon.svg` is served through Django staticfiles. Dedicated frontend automated tests, Playwright, CI/CD, Google OAuth, and deployment remain pending.
+The map shows loading, empty, API-error, truncation, and background-tile failure states. A tile failure does not remove returned markers or links and offers only a controlled manual background retry; OpenStreetMap availability remains external. Charts include accessible text summaries, accurate zero-data states, and responsive layouts. The local `static/images/favicon.svg` is served through Django staticfiles. Dedicated Vitest coverage, Playwright, CI/CD, production-staticfiles compatibility, and deployment remain pending.
 
 The Day 11 technical quality gate passed with **573 default tests in 499.95 seconds** (12 net additions over the 561-test Day 10 baseline) and **7 opt-in local PostgreSQL concurrency tests in 11.94 seconds**, for **580 successful cases across the two separate suites** and zero failures. The obsolete dashboard context assertion was corrected to verify the accepted current-user statistics architecture and owner isolation; it did not identify a business-logic defect. PostgreSQL concurrency tests require `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` and use only the established loopback `development_postgres` test infrastructure; the variable was removed before the default regression.
+
+## Day 12 authentication, OAuth, and frontend hardening
+
+Google OAuth is available only when explicitly enabled. The login page renders its POST and CSRF-protected “Continue with Google” action only in that state. The Google provider exposes only its login/callback/cancellation routes; allauth account-management and social-connection routes are not included. OAuth uses provider state validation and PKCE, requests only `openid`, `email`, and `profile`, does not request offline access, and does not persist provider tokens.
+
+EcoTrace admits a new Google identity only when it supplies a valid, verified email. It normalizes that email, generates a unique username, and grants no staff, superuser, Expert, or Moderator privilege. A collision with an existing local email is rejected rather than linked or authenticated. Automatic email authentication and email-based auto-connect remain disabled. An authenticated session attempting social completion is rejected, preventing silent account connection or session switching. Returning linked identities remain subject to normal account-activation checks.
+
+`python -m piptools compile` generated the accepted runtime and development locks after adding allauth; no unrelated dependency upgrades were introduced. Any image built from `Dockerfile.worker` must be rebuilt after this runtime lock changes. Local SQLite and PostgreSQL allauth migrations were owner-applied; no project migration was added by Day 12.
+
+The Day 12 focused evidence is owner-confirmed: allauth foundation 14, standard OAuth/authentication 23, enabled OAuth 8, settings regression 8, authentication security 28, enabled security 10, and Vite/map/statistics 12 passing cases; the enabled-only module explicitly skips 4 cases in default settings and executes 4 cases in the dummy-enabled profile, with the combined enabled OAuth/adapter suite passing 10. These focused runs overlap and must not be aggregated.
+
+The final Day 12 quality gate is owner-confirmed: the default regression passed **591 cases with 4 intentional skips in 395.88 seconds**, the dedicated Google-enabled regression passed **10 cases in 2.34 seconds**, and the opt-in PostgreSQL concurrency suite passed **7 cases in 12.19 seconds**, with zero failures. This is 18 additional default passing cases over Day 11. The three executions total 608 successful runs, including six overlapping adapter cases, or 602 distinct passing cases based on the verified suite inventory. `pip check` passed; all four Django settings checks reported zero issues; migration dry-run found no changes; the PostgreSQL opt-in variable was removed after execution; and Git whitespace checking reported only LF/CRLF warnings.
+
+Day 12 resolved AUD-D11-06 through AUD-D11-10: the public-statistics H1 persists in every client state; request and response parsing preserve `AbortError`; API values receive finite/range/non-negative-integer validation; malformed map detail URLs are safely rejected; and malformed Vite manifests degrade to server-rendered fallback. AUD-D11-11 production staticfiles compatibility, dedicated Vitest, Playwright, CI/CD, cloud storage/backups, production deployment, and production OAuth verification remain pending.

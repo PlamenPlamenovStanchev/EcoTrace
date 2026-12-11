@@ -15,3 +15,5 @@ media/
 staticfiles/
 .pytest_cache/
 *.log
+client_secret*.json
+google-oauth-client*.json

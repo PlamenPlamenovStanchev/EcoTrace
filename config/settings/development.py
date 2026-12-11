@@ -2,6 +2,7 @@ import environ
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *
+from .oauth import configure_google_oauth
 
 
 env = environ.Env()
@@ -17,6 +18,8 @@ ALLOWED_HOSTS = env.list(
     'ALLOWED_HOSTS',
     default=['localhost', '127.0.0.1'],
 )
+
+configure_google_oauth(globals(), env)
 
 DATABASES = {
     'default': {

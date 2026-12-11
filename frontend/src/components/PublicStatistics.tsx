@@ -37,15 +37,18 @@ export default function PublicStatistics() {
     return () => { active = false; controller.abort(); };
   }, [attempt]);
 
-  if (state.kind === 'loading') return <p className="analytics__state" role="status">Loading public statistics…</p>;
-  if (state.kind === 'error') return <div className="analytics__state analytics__state--error" role="alert">Statistics could not load.<br /><button className="analytics__retry" type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button></div>;
+  const heading = <><p className="eyebrow">Verified public observations</p><h1>Public observation statistics</h1></>;
+
+  if (state.kind === 'loading') return <div className="analytics">{heading}<p className="analytics__state" role="status">Loading public statistics…</p></div>;
+  if (state.kind === 'error') return <div className="analytics">{heading}<div className="analytics__state analytics__state--error" role="alert">Statistics could not load.<br /><button className="analytics__retry" type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button></div></div>;
 
   const { data } = state;
   if (data.total_observations === 0) {
-    return <div className="analytics"><div className="analytics__summary"><article className="analytics__metric"><h2>Total verified observations</h2><p className="analytics__metric-value">0</p></article></div><p className="analytics__state" role="status">No verified public observations are available yet.</p></div>;
+    return <div className="analytics">{heading}<div className="analytics__summary"><article className="analytics__metric"><h2>Total verified observations</h2><p className="analytics__metric-value">0</p></article></div><p className="analytics__state" role="status">No verified public observations are available yet.</p></div>;
   }
   return (
     <div className="analytics">
+      {heading}
       <div className="analytics__summary"><article className="analytics__metric"><h2>Total verified observations</h2><p className="analytics__metric-value">{data.total_observations}</p></article></div>
       <section className="analytics__chart" aria-labelledby="category-chart-title">
         <h2 id="category-chart-title">Observations by category</h2>
