@@ -49,12 +49,16 @@ export default function PublicObservationMap() {
   const mapElement = useRef<HTMLDivElement>(null);
   const tileLayer = useRef<L.TileLayer | null>(null);
   const [state, setState] = useState<MapState>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [isTruncated, setIsTruncated] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
 
   useEffect(() => {
     if (!mapElement.current) return undefined;
 
+    setState('loading');
+    setIsTruncated(false);
+    setTilesUnavailable(false);
     const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([20, 0], 2);
     const controller = new AbortController();
     let active = true;
@@ -102,7 +106,7 @@ export default function PublicObservationMap() {
       tileLayer.current = null;
       map.remove();
     };
-  }, []);
+  }, [attempt]);
 
   return (
     <section className="public-map" aria-labelledby="public-map-heading">
@@ -113,7 +117,7 @@ export default function PublicObservationMap() {
       <p className="public-map__status" role="status">
         {state === 'loading' && 'Loading public observations…'}
         {state === 'empty' && 'No public observations with mappable locations are available yet.'}
-        {state === 'error' && 'The map could not load. Please try again later.'}
+        {state === 'error' && <>The map could not load. <button type="button" className="public-map__retry" onClick={() => setAttempt((value) => value + 1)}>Try again</button></>}
       </p>
       {tilesUnavailable && <p className="public-map__notice" role="status">Map background tiles are unavailable. Observation markers and links remain available. <button type="button" className="public-map__retry" onClick={() => { setTilesUnavailable(false); tileLayer.current?.redraw(); }}>Retry map background</button></p>}
       <div ref={mapElement} className="public-map__canvas" aria-label="Map of public environmental observations" />

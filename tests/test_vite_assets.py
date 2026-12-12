@@ -77,6 +77,32 @@ def test_vite_asset_ignores_malformed_entries_and_invalid_required_assets(tmp_pa
         {'src/main.tsx': {}},
         {'src/main.tsx': {'file': ''}},
         {'src/main.tsx': {'file': '../outside.js'}},
+        {'src/main.tsx': {'file': 'assets\\main-test.js'}},
+        {'src/main.tsx': {'file': 'assets%2f..%2foutside.js'}},
+        {'src/main.tsx': {'file': 'assets%5c..%5coutside.js'}},
+        {'src/main.tsx': {'file': 'https://invalid.example/main.js'}},
+        {'src/main.tsx': {'file': '//invalid.example/main.js'}},
+        {'src/main.tsx': {'file': 'assets/main-test.js?unexpected=true'}},
     ):
         manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
         assert vite.vite_asset('src/main.tsx') == ''
+
+
+def test_vite_asset_ignores_invalid_styles_but_keeps_a_valid_script(tmp_path, monkeypatch):
+    manifest_path = tmp_path / 'manifest.json'
+    manifest_path.write_text(
+        json.dumps(
+            {
+                'src/main.tsx': {
+                    'file': 'assets/main-test.js',
+                    'css': ['assets/main-test.css', 'assets%2f..%2foutside.css'],
+                }
+            }
+        ),
+        encoding='utf-8',
+    )
+    monkeypatch.setattr(vite.finders, 'find', lambda path: str(manifest_path))
+
+    assert vite.vite_asset('src/main.tsx') == (
+        '<script type="module" src="/static/frontend/assets/main-test.js"></script>'
+    )

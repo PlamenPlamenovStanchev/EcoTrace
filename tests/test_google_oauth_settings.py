@@ -1,4 +1,5 @@
 import importlib
+import os
 import sys
 
 import pytest
@@ -9,6 +10,19 @@ OAUTH_ENVIRONMENT_KEYS = (
     'GOOGLE_OAUTH_ENABLED',
     'GOOGLE_OAUTH_CLIENT_ID',
     'GOOGLE_OAUTH_CLIENT_SECRET',
+)
+
+SETTINGS_IMPORT_ENVIRONMENT_KEYS = (
+    'SECRET_KEY',
+    'DJANGO_SECRET_KEY',
+    *OAUTH_ENVIRONMENT_KEYS,
+    'ECOTRACE_POSTGRES_DB',
+    'ECOTRACE_POSTGRES_USER',
+    'ECOTRACE_POSTGRES_PASSWORD',
+    'ECOTRACE_POSTGRES_HOST',
+    'ECOTRACE_POSTGRES_HOST_PORT',
+    'ECOTRACE_REDIS_HOST',
+    'ECOTRACE_REDIS_HOST_PORT',
 )
 
 POSTGRES_ENVIRONMENT = {
@@ -25,7 +39,7 @@ def _load_settings_module(monkeypatch, tmp_path, module_name, env_file_values, e
     (tmp_path / '.env').write_text(
         '\n'.join(f'{key}={value}' for key, value in env_file_values.items()),
     )
-    for key in OAUTH_ENVIRONMENT_KEYS:
+    for key in SETTINGS_IMPORT_ENVIRONMENT_KEYS:
         monkeypatch.delenv(key, raising=False)
     for key, value in (extra_values or {}).items():
         monkeypatch.setenv(key, value)
@@ -35,7 +49,14 @@ def _load_settings_module(monkeypatch, tmp_path, module_name, env_file_values, e
         list(importlib.import_module('config.settings.base').INSTALLED_APPS),
     )
     monkeypatch.delitem(sys.modules, module_name, raising=False)
-    return importlib.import_module(module_name)
+    try:
+        return importlib.import_module(module_name)
+    finally:
+        # django-environ reads the synthetic file into os.environ. Remove
+        # those values immediately; monkeypatch restores prior process state
+        # at test teardown and removes the imported module cache.
+        for key in SETTINGS_IMPORT_ENVIRONMENT_KEYS:
+            monkeypatch.delenv(key, raising=False)
 
 
 def _load_postgres_settings(monkeypatch, tmp_path, oauth_values):
@@ -108,3 +129,19 @@ def test_default_testing_settings_ignore_oauth_environment_values(monkeypatch, t
 
     assert settings.GOOGLE_OAUTH_ENABLED is False
     assert 'allauth.socialaccount.providers.google' not in settings.INSTALLED_APPS
+
+
+def test_synthetic_settings_import_removes_environment_values_immediately(monkeypatch, tmp_path):
+    _load_settings_module(
+        monkeypatch,
+        tmp_path,
+        'config.settings.development',
+        {
+            'SECRET_KEY': 'test-secret',
+            'GOOGLE_OAUTH_ENABLED': 'True',
+            'GOOGLE_OAUTH_CLIENT_ID': 'test-client-id',
+            'GOOGLE_OAUTH_CLIENT_SECRET': 'test-client-secret',
+        },
+    )
+
+    assert all(key not in os.environ for key in SETTINGS_IMPORT_ENVIRONMENT_KEYS)

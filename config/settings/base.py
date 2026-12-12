@@ -78,6 +78,39 @@ SOCIALACCOUNT_STORE_TOKENS = False
 SOCIALACCOUNT_ADAPTER = 'apps.accounts.adapters.EcoTraceSocialAccountAdapter'
 GOOGLE_OAUTH_ENABLED = False
 
+# This controls Django's own request logger, including ``runserver``. It does
+# not configure a reverse proxy, hosting platform, or production HTTP server.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {
+        'redact_oauth_callback_query': {
+            '()': 'apps.core.logging.OAuthCallbackQueryRedactionFilter',
+        },
+    },
+    'formatters': {
+        'django.server': {
+            '()': 'django.utils.log.ServerFormatter',
+            'format': '[{server_time}] {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'django.server': {
+            'class': 'logging.StreamHandler',
+            'filters': ['redact_oauth_callback_query'],
+            'formatter': 'django.server',
+        },
+    },
+    'loggers': {
+        'django.server': {
+            'handlers': ['django.server'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from django import template
 from django.contrib.staticfiles import finders
@@ -16,11 +17,19 @@ ASSET_PREFIX = 'frontend/'
 
 
 def _is_asset_path(value: object) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+
+    parsed = urlsplit(value)
+    decoded_path = unquote(parsed.path)
     return (
-        isinstance(value, str)
-        and bool(value)
-        and not value.startswith(('/', '\\'))
-        and '..' not in value.split('/')
+        not parsed.scheme
+        and not parsed.netloc
+        and not parsed.query
+        and not parsed.fragment
+        and not decoded_path.startswith(('/', '\\'))
+        and '\\' not in decoded_path
+        and '..' not in decoded_path.split('/')
     )
 
 

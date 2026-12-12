@@ -10,7 +10,7 @@
 | ADR-006 | Native Windows Django; Docker PostgreSQL/Redis/Linux Celery worker | Accepted plan | Avoids unsupported native Windows Celery execution |
 | ADR-007 | Local storage by default; Neon/R2 only in production | Accepted plan | Local startup does not require cloud credentials |
 | ADR-008 | Heroku preferred; Render alternative | Accepted plan | Final provider compatibility/cost verification remains required |
-| ADR-009 | No executable CI workflow until real checks exist | Accepted plan | Avoids fake green CI and premature dependencies |
+| ADR-009 | Executable CI only after real checks exist | Implemented Day 13 candidate | Three isolated jobs run existing backend, frontend, and PostgreSQL-concurrency checks; remote execution remains pending |
 | ADR-010 | OpenRouter integration remains P2 and isolated | Accepted plan | Cannot affect verification workflow and requires separate authorization |
 | ADR-011 | Owner-maintained internal engineering workflow | Accepted | Task mode governs implementation, review, or documentation work; official assessment rules and recorded clarification remain authoritative, and generated artifacts require human verification and owner acceptance. Internal instructions are intentionally excluded from public documentation. |
 | ADR-012 | Private media uses Django's named storage alias, not public media URLs | Owner-verified Day 05 | `private_media` works with local private filesystem storage in development/test and fails safely in production until an approved R2-compatible backend exists. Function-scoped pytest roots prevent test-order contamination. |
@@ -48,7 +48,7 @@
 
 **Consequences:** The Node lockfile and `npm.cmd ci/typecheck/build` commands are part of the reproducible Windows workflow. The frontend build must precede `collectstatic`. Public islands use only public API contracts; private analytics remains request-user scoped and `no-store`. Leaflet popups use DOM APIs, and the map accepts only validated same-origin public-detail links. OSM attribution is required; tile availability remains external, with controlled manual recovery rather than automatic retries or provider bypasses. Browser/runtime verification remains an owner obligation.
 
-**Status:** Owner-verified Day 11 quality gate: 573 default tests passed in 499.95 seconds and 7 opt-in local PostgreSQL concurrency tests passed in 11.94 seconds (580 successful cases across separate suites, zero failures). The PostgreSQL suite requires `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` with the established loopback `development_postgres` test infrastructure; it is not part of default collection. Dedicated frontend automation, Playwright, CI/CD, and deployment remain pending.
+**Status:** Owner-verified Day 11 quality gate: 573 default tests passed in 499.95 seconds and 7 opt-in local PostgreSQL concurrency tests passed in 11.94 seconds (580 successful cases across separate suites, zero failures). The PostgreSQL suite requires `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` with the established loopback `development_postgres` test infrastructure; it is not part of default collection. At that gate, frontend automation, Playwright, CI/CD, and deployment were pending; Day 13 later adds frontend automation and a CI candidate, while remote CI and deployment remain pending.
 
 ## ADR-029 — Optional provider-only Google OAuth boundary
 
@@ -59,6 +59,14 @@
 **Consequences:** OAuth initiation is POST/CSRF protected; allauth state validation and PKCE remain enabled; scopes are limited to `openid`, `email`, and `profile`; offline access and token persistence are disabled. New users receive normalized email, generated unique username, and no elevated role. The default test profile is OAuth-disabled and explicitly skips four enabled-only route tests; `testing_google_oauth` uses dummy credentials and executes them. Any worker image must be rebuilt when the runtime lock changes. Production OAuth verification remains pending.
 
 **Status:** Owner-confirmed focused and real-local-browser evidence is recorded for Day 12. The final quality gate passed with zero failures: 591 default passes and 4 intentional skips in 395.88 seconds, 10 dedicated Google-enabled passes in 2.34 seconds, and 7 opt-in PostgreSQL concurrency passes in 12.19 seconds. These are 608 successful executions with six overlapping adapter cases, or 602 distinct passing cases. `pip check`, four Django settings checks, and migration dry-run passed; the PostgreSQL opt-in was removed afterward. Production OAuth verification remains pending.
+
+## ADR-030 — Day 13 test boundaries and CI candidate
+
+**Decision:** Use the locked development-only Vitest 5.1.2/jsdom 31.1.0/React Testing Library 16.3.3/jest-dom 8.0.0/user-event 14.6.15 stack for deterministic client and component tests. Keep test setup and discovery outside production entries. Add a minimal three-job GitHub Actions workflow only after meaningful suites exist.
+
+**Consequences:** API tests mock native fetch and validate public behavior; component tests mock API, Leaflet, and Chart.js boundaries. The map has distinct manual retries for API data and OSM tile backgrounds. CI uses read-only permissions, immutable action revisions, lockfile-aware caches, testing/dummy-OAuth profiles, and synthetic loopback PostgreSQL. It does not deploy, use repository secrets, call external application services, or suppress failures. Remote CI evidence is required before acceptance.
+
+**Status:** Owner-confirmed local Day 13 evidence is 51 passing Vitest cases, typecheck/build success, focused OAuth/logging tests, and browser retry smoke. The final backend aggregate regression, production staticfiles/logging validation, Playwright, cloud/R2/backups, and first remote CI execution remain pending.
 
 ## Secret remediation checklist
 
