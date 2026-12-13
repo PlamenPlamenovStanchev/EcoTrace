@@ -10,7 +10,7 @@
 | ADR-006 | Native Windows Django; Docker PostgreSQL/Redis/Linux Celery worker | Accepted plan | Avoids unsupported native Windows Celery execution |
 | ADR-007 | Local storage by default; Neon/R2 only in production | Accepted plan | Local startup does not require cloud credentials |
 | ADR-008 | Heroku preferred; Render alternative | Accepted plan | Final provider compatibility/cost verification remains required |
-| ADR-009 | Executable CI only after real checks exist | Implemented Day 13 candidate | Three isolated jobs run existing backend, frontend, and PostgreSQL-concurrency checks; remote execution remains pending |
+| ADR-009 | Executable CI only after real checks exist | Implemented; baseline remote run succeeded | Three isolated jobs run existing backend, frontend, and PostgreSQL-concurrency checks; revised action pins await an owner-controlled remote run |
 | ADR-010 | OpenRouter integration remains P2 and isolated | Accepted plan | Cannot affect verification workflow and requires separate authorization |
 | ADR-011 | Owner-maintained internal engineering workflow | Accepted | Task mode governs implementation, review, or documentation work; official assessment rules and recorded clarification remain authoritative, and generated artifacts require human verification and owner acceptance. Internal instructions are intentionally excluded from public documentation. |
 | ADR-012 | Private media uses Django's named storage alias, not public media URLs | Owner-verified Day 05 | `private_media` works with local private filesystem storage in development/test and fails safely in production until an approved R2-compatible backend exists. Function-scoped pytest roots prevent test-order contamination. |
@@ -66,7 +66,7 @@
 
 **Consequences:** API tests mock native fetch and validate public behavior; component tests mock API, Leaflet, and Chart.js boundaries. The map has distinct manual retries for API data and OSM tile backgrounds. CI uses read-only permissions, immutable action revisions, lockfile-aware caches, testing/dummy-OAuth profiles, and synthetic loopback PostgreSQL. It does not deploy, use repository secrets, call external application services, or suppress failures. Remote CI evidence is required before acceptance.
 
-**Status:** Owner-confirmed local Day 13 evidence is 51 passing Vitest cases, typecheck/build success, focused OAuth/logging tests, and browser retry smoke. The final backend aggregate regression, production staticfiles/logging validation, Playwright, cloud/R2/backups, and first remote CI execution remain pending.
+**Status:** Owner-confirmed Day 13 local evidence is 597 default pytest passes with 4 expected skips (400.51 seconds), 10 dummy-enabled Google OAuth passes (2.35 seconds), 7 PostgreSQL concurrency passes (12.88 seconds), and 51 Vitest passes across five files; `npm ci`, typecheck, production build, browser API/background recovery checks, and actual `runserver` callback-query redaction passed. Baseline remote [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550) succeeded in 2:29 on `2722273e315b4aa0a70028875894e1b23dce5e83`; its three jobs completed backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37. That run predates the Day 14 Node-24 action-pin revision, whose remote verification remains pending. Do not combine overlapping backend/OAuth executions into a unique-test total. Production staticfiles/logging validation, Playwright, and cloud/R2/backups remain pending.
 
 ## Secret remediation checklist
 

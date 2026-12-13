@@ -28,8 +28,7 @@ The PostgreSQL job supplies no Redis service because the selected concurrency
 modules do not dispatch broker work. Django creates only the disposable
 `test_ecotrace_ci` test database, which the modules assert by name.
 
-Remote execution remains pending until the owner commits and pushes the
-workflow; local evidence is not GitHub Actions evidence.
+The first remote execution, [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550), succeeded on the baseline commit `2722273e315b4aa0a70028875894e1b23dce5e83`: overall 2:29, backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37. The remote Vitest summary reported 51 passes across five files. This is remote CI evidence for that baseline only; the revised Node-24 action pins require a separate owner-controlled Day 14 push and remote run.
 
 ## Deferred workflow additions
 
@@ -44,4 +43,4 @@ CI must fail honestly for missing or broken checks. It must not use placeholder 
 
 ## CI evidence
 
-Each phase records the exact lockfiles, runtime versions, commands, test counts and artifacts appropriate to the implemented feature. Migration drift uses a disposable CI database; media uses temporary storage; OAuth, AI and R2 use fakes/mocks only.
+Each phase records the exact lockfiles, runtime versions, commands, test counts and artifacts appropriate to the implemented feature. Migration drift uses a disposable CI database; media uses temporary storage; OAuth, AI and R2 use fakes/mocks only. Accepted Day 13 local evidence is 597 default pytest passes with 4 expected skips (400.51 seconds), 10 dummy-enabled Google OAuth passes (2.35 seconds), 7 PostgreSQL concurrency passes (12.88 seconds), and 51 Vitest passes across five files; `npm ci`, TypeScript typecheck, production Vite build, both real-browser map recovery checks, and actual `runserver` OAuth callback-query redaction passed. These overlapping executions must not be represented as one unique-test count.
