@@ -45,6 +45,10 @@ node_modules/
 # Playwright
 playwright-report/
 test-results/
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/.playwright/
+/.e2e/
 
 # Backups and logs
 /backups/

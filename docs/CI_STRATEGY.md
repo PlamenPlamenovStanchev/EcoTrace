@@ -7,10 +7,11 @@ Owner-maintained internal engineering instructions govern operating modes, AI-as
 ## Status
 
 `.github/workflows/ci.yml` runs on pushes to `main`, pull requests targeting
-`main`, and manual dispatch. It has independent backend, frontend, and
-PostgreSQL-concurrency jobs with workflow-level cancellation for superseded
-runs. The workflow has read-only repository permission and uses no repository
-secrets, deployment credentials, production services, or `pull_request_target`.
+`main`, and manual dispatch. It has independent backend, frontend,
+PostgreSQL-concurrency, and end-to-end browser-test jobs with workflow-level
+cancellation for superseded runs. The workflow has read-only repository
+permission and uses no repository secrets, deployment credentials, production
+services, or `pull_request_target`.
 
 ## Triggers and safety
 
@@ -23,12 +24,20 @@ Use `push`, `pull_request`, and `workflow_dispatch`. CI uses locked dependencies
 | Backend | Python 3.13; cached locked requirements; `pip check`; Django check and migration-drift check under `config.settings.testing`; default pytest; then the dummy-enabled Google OAuth suite under `config.settings.testing_google_oauth` |
 | Frontend | Node 24; lockfile-keyed npm cache; `npm ci`, typecheck, Vitest, and production build from `frontend/` |
 | PostgreSQL concurrency | PostgreSQL 17.12 service with synthetic credentials; loopback-only `development_postgres` settings; the three opt-in concurrency modules with `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` |
+| End-to-end browser tests | Python 3.13 and Node 24 with lockfile-aware caches; locked dependencies; local locked Playwright Chromium plus Linux dependencies; `npm run test:e2e` from `frontend/` against its fresh loopback-only Django E2E server |
 
 The PostgreSQL job supplies no Redis service because the selected concurrency
 modules do not dispatch broker work. Django creates only the disposable
 `test_ecotrace_ci` test database, which the modules assert by name.
 
-The first remote execution, [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550), succeeded on the baseline commit `2722273e315b4aa0a70028875894e1b23dce5e83`: overall 2:29, backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37. The remote Vitest summary reported 51 passes across five files. This is remote CI evidence for that baseline only; the revised Node-24 action pins require a separate owner-controlled Day 14 push and remote run.
+The E2E bootstrap builds the current frontend assets, creates its configured
+project-owned `.e2e` SQLite/media runtime, migrates and seeds
+synthetic fixtures, and starts a fresh `127.0.0.1:8014` Django server. It
+retains the Playwright HTML report and test diagnostics only after a failure,
+for three days; it never uploads the E2E database, media, environment files,
+or repository contents.
+
+The first remote execution, [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550), succeeded on the baseline commit `2722273e315b4aa0a70028875894e1b23dce5e83`: overall 2:29, backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37. The remote Vitest summary reported 51 passes across five files. This is remote CI evidence for that baseline only. T01 owner evidence subsequently verifies the revised Node-24 action pins for those same three jobs without warnings. The new E2E job has not yet run remotely and remains pending an owner-controlled Day 14 push.
 
 ## Deferred workflow additions
 
@@ -37,7 +46,7 @@ The first remote execution, [run 48974594550](https://github.com/PlamenPlamenovS
 | Existing baseline | Backend/default and dummy-enabled OAuth suites; frontend typecheck/Vitest/build; PostgreSQL concurrency are implemented in `ci.yml` |
 | Backend extension | Redis service when a selected task actually dispatches broker work; Ruff; pytest/coverage; Bandit; pip-audit |
 | Frontend extension | ESLint or other owner-approved checks beyond the implemented npm/typecheck/Vitest/build sequence |
-| E2E | Playwright browser install; isolated app/services; critical journeys; upload reports/screenshots/traces only on failure |
+| E2E | Implemented Chromium-only isolated app and critical-journey suite; failure-only Playwright report, screenshot, and trace diagnostics retained for three days |
 
 CI must fail honestly for missing or broken checks. It must not use placeholder tests, production configuration, or automatic deployment. Actions are pinned to reviewed immutable revisions.
 
