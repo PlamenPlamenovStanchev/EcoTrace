@@ -24,7 +24,7 @@ Use `push`, `pull_request`, and `workflow_dispatch`. CI uses locked dependencies
 | Backend | Python 3.13; cached locked requirements; `pip check`; Django check and migration-drift check under `config.settings.testing`; default pytest; then the dummy-enabled Google OAuth suite under `config.settings.testing_google_oauth` |
 | Frontend | Node 24; lockfile-keyed npm cache; `npm ci`, typecheck, Vitest, and production build from `frontend/` |
 | PostgreSQL concurrency | PostgreSQL 17.12 service with synthetic credentials; loopback-only `development_postgres` settings; the three opt-in concurrency modules with `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` |
-| End-to-end browser tests | Python 3.13 and Node 24 with lockfile-aware caches; locked dependencies; local locked Playwright Chromium plus Linux dependencies; `npm run test:e2e` from `frontend/` against its fresh loopback-only Django E2E server |
+| End-to-end browser tests | Python 3.13 and Node 24 with lockfile-aware caches; locked dependencies; `node --test e2e/e2e-runtime-safety.test.mjs`; local locked Playwright Chromium plus Linux dependencies; `npm run test:e2e` from `frontend/` against its fresh loopback-only Django E2E server |
 
 The PostgreSQL job supplies no Redis service because the selected concurrency
 modules do not dispatch broker work. Django creates only the disposable
@@ -37,7 +37,7 @@ retains the Playwright HTML report and test diagnostics only after a failure,
 for three days; it never uploads the E2E database, media, environment files,
 or repository contents.
 
-The first remote execution, [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550), succeeded on the baseline commit `2722273e315b4aa0a70028875894e1b23dce5e83`: overall 2:29, backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37. The remote Vitest summary reported 51 passes across five files. This is remote CI evidence for that baseline only. T01 owner evidence subsequently verifies the revised Node-24 action pins for those same three jobs without warnings. The new E2E job has not yet run remotely and remains pending an owner-controlled Day 14 push.
+Previously accepted evidence includes the Day 13 baseline [run 48974594550](https://github.com/PlamenPlamenovStanchev/EcoTrace/actions/runs/48974594550), which succeeded on `2722273e315b4aa0a70028875894e1b23dce5e83`: overall 2:29, backend 2:26, frontend 0:15, and PostgreSQL concurrency 0:37; remote Vitest reported 51 passes across five files. Day 14 owner-confirmed remote Linux evidence then passed all four jobs: backend 2m 15s, frontend 15s, PostgreSQL concurrency 42s, and E2E browser 1m 2s. It includes Playwright 20/20 and the accepted 51-case Vitest result, but does not make them a combined test count. Owner-verified Windows runtime safety was 7 passes with zero skips; independent Linux safety was 6 passes with one expected Windows-specific skip. The revised workflow's added runtime-safety CI step is a candidate only until the owner publishes it and verifies its remote execution.
 
 ## Deferred workflow additions
 

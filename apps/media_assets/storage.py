@@ -1,8 +1,8 @@
 """Private observation-media storage boundary.
 
 This module deliberately deals in storage keys and Django's ``Storage`` API,
-never local filesystem paths or public URLs. A later R2 backend only needs to
-be configured as the ``private_media`` storage alias.
+never local filesystem paths or public URLs. Local and R2 backends sit behind
+the same ``private_media`` storage alias.
 """
 
 from __future__ import annotations
@@ -10,9 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 from typing import BinaryIO
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from django.core.exceptions import ImproperlyConfigured
+from django.core.files.base import File
 from django.core.files.storage import (
     FileSystemStorage,
     InvalidStorageError,
@@ -45,8 +47,12 @@ class PrivateMediaCollisionError(RuntimeError):
     """Raised before an existing object could be overwritten."""
 
 
-class PrivateMediaStorageError(RuntimeError):
+class PrivateMediaStorageError(OSError):
     """Raised when a storage backend returns a key outside the requested object."""
+
+
+class PrivateMediaRemoteError(PrivateMediaStorageError):
+    """Raised for an R2 failure without disclosing provider diagnostics."""
 
 
 @dataclass(frozen=True)
@@ -134,7 +140,7 @@ def _key_identity(key: str) -> tuple[str, str, str, str]:
 
 
 class UnavailablePrivateMediaStorage(Storage):
-    """Safe production placeholder until the approved private R2 backend exists."""
+    """Safe production placeholder when private R2 is explicitly disabled."""
 
     message = "Private media storage is not configured for this environment."
 
@@ -165,6 +171,212 @@ class PrivateFileSystemStorage(FileSystemStorage):
 
     def url(self, name):
         raise ValueError("Private media is not available through storage URLs.")
+
+
+class R2PrivateMediaStorage(Storage):
+    """Private, S3-compatible object storage for the validated media namespace.
+
+    The backend deliberately supports only the individual-object operations used
+    by the facade.  It never creates public or pre-signed URLs and does not
+    expose bucket inventory through Django's optional ``listdir`` API.
+    """
+
+    _MISSING_CODES = frozenset({'404', 'NoSuchKey', 'NotFound', 'NoSuchBucket'})
+    _COLLISION_CODES = frozenset({'412', 'PreconditionFailed'})
+
+    def __init__(
+        self,
+        *,
+        endpoint_url=None,
+        bucket_name=None,
+        access_key_id=None,
+        secret_access_key=None,
+        region_name='auto',
+        client=None,
+        **kwargs,
+    ):
+        super().__init__()
+        self.endpoint_url = endpoint_url
+        self.bucket_name = bucket_name
+        self.access_key_id = access_key_id
+        self.secret_access_key = secret_access_key
+        self.region_name = region_name
+        self._client = client
+        self._validate_configuration()
+
+    def _validate_configuration(self):
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (
+                self.endpoint_url,
+                self.bucket_name,
+                self.access_key_id,
+                self.secret_access_key,
+                self.region_name,
+            )
+        ):
+            raise ImproperlyConfigured('Private R2 storage requires complete configuration.')
+        endpoint = urlsplit(self.endpoint_url)
+        try:
+            port = endpoint.port
+        except ValueError as error:
+            raise ImproperlyConfigured('Private R2 storage requires an HTTPS endpoint origin.') from error
+        if (
+            endpoint.scheme != 'https'
+            or not endpoint.hostname
+            or port is not None and not 1 <= port <= 65535
+            or endpoint.path not in ('', '/')
+            or endpoint.query
+            or endpoint.fragment
+            or endpoint.username
+            or endpoint.password
+        ):
+            raise ImproperlyConfigured('Private R2 storage requires an HTTPS endpoint origin.')
+        if self.region_name != 'auto':
+            raise ImproperlyConfigured('Private R2 storage requires the R2 auto region.')
+
+    @property
+    def client(self):
+        if self._client is None:
+            try:
+                import boto3
+                from botocore.config import Config
+            except ImportError as error:
+                raise ImproperlyConfigured(
+                    'Private R2 storage requires the boto3 runtime dependency.'
+                ) from error
+            self._client = boto3.client(
+                service_name='s3',
+                endpoint_url=self.endpoint_url,
+                aws_access_key_id=self.access_key_id,
+                aws_secret_access_key=self.secret_access_key,
+                region_name=self.region_name,
+                config=Config(
+                    signature_version='s3v4',
+                    connect_timeout=5,
+                    read_timeout=30,
+                    retries={'max_attempts': 3, 'mode': 'standard'},
+                    s3={'addressing_style': 'path'},
+                ),
+            )
+        return self._client
+
+    @classmethod
+    def _is_missing(cls, error):
+        response = getattr(error, 'response', None)
+        if not isinstance(response, dict):
+            return False
+        code = response.get('Error', {}).get('Code')
+        return str(code) in cls._MISSING_CODES
+
+    @classmethod
+    def _is_collision(cls, error):
+        response = getattr(error, 'response', None)
+        if not isinstance(response, dict):
+            return False
+        code = response.get('Error', {}).get('Code')
+        return str(code) in cls._COLLISION_CODES
+
+    @staticmethod
+    def _safe_content_type(name):
+        extension = name.rsplit('.', maxsplit=1)[-1]
+        return {
+            'jpg': 'image/jpeg',
+            'png': 'image/png',
+            'webp': 'image/webp',
+        }[extension]
+
+    @staticmethod
+    def _validate_name(name):
+        return validate_private_media_key(name)
+
+    def _save(self, name, content):
+        name = self._validate_name(name)
+        try:
+            self.client.put_object(
+                Bucket=self.bucket_name,
+                Key=name,
+                Body=content,
+                ContentType=self._safe_content_type(name),
+                IfNoneMatch='*',
+            )
+        except Exception as error:
+            if self._is_collision(error):
+                raise PrivateMediaCollisionError('Private-media object key already exists.') from None
+            if self._is_missing(error):
+                raise PrivateMediaRemoteError('Private media bucket is unavailable.') from None
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+        return name
+
+    def _open(self, name, mode='rb'):
+        if mode != 'rb':
+            raise ValueError('Private media supports binary reads only.')
+        name = self._validate_name(name)
+        try:
+            response = self.client.get_object(Bucket=self.bucket_name, Key=name)
+        except Exception as error:
+            if self._is_missing(error):
+                raise FileNotFoundError(name) from None
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+        body = response.get('Body')
+        if body is None:
+            raise PrivateMediaRemoteError('Private media storage response was incomplete.')
+        # Upload validation and model constraints cap original images at 10 MiB.
+        # Reject a replaced/oversized remote object before callers can read it.
+        content_length = response.get('ContentLength')
+        if content_length is not None and content_length > 10 * 1024 * 1024:
+            try:
+                body.close()
+            finally:
+                raise PrivateMediaRemoteError('Private media object exceeds the allowed size.')
+        return File(body, name=name)
+
+    def exists(self, name):
+        name = self._validate_name(name)
+        try:
+            self.client.head_object(Bucket=self.bucket_name, Key=name)
+        except Exception as error:
+            if self._is_missing(error):
+                return False
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+        return True
+
+    def delete(self, name):
+        name = self._validate_name(name)
+        try:
+            self.client.delete_object(Bucket=self.bucket_name, Key=name)
+        except Exception:
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+
+    def size(self, name):
+        name = self._validate_name(name)
+        try:
+            response = self.client.head_object(Bucket=self.bucket_name, Key=name)
+        except Exception as error:
+            if self._is_missing(error):
+                raise FileNotFoundError(name) from None
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+        try:
+            return int(response['ContentLength'])
+        except (KeyError, TypeError, ValueError):
+            raise PrivateMediaRemoteError('Private media storage response was incomplete.') from None
+
+    def get_modified_time(self, name):
+        name = self._validate_name(name)
+        try:
+            response = self.client.head_object(Bucket=self.bucket_name, Key=name)
+            return response['LastModified']
+        except Exception as error:
+            if self._is_missing(error):
+                raise FileNotFoundError(name) from None
+            raise PrivateMediaRemoteError('Private media storage request failed.') from None
+
+    def url(self, name):
+        self._validate_name(name)
+        raise ValueError('Private media is not available through storage URLs.')
+
+    def listdir(self, path):
+        raise NotImplementedError('Private R2 storage does not support object inventory.')
 
 
 class PrivateMediaStorage:
@@ -210,8 +422,8 @@ class PrivateMediaStorage:
     def iter_keys(self, *, prefix: str = PRIVATE_MEDIA_PREFIX, limit: int = 100):
         """Yield at most ``limit`` object names without relying on ``path()``.
 
-        The local backend uses Django's optional ``listdir`` API. A future R2
-        adapter must provide an equivalent bounded listing implementation.
+        The local backend uses Django's optional ``listdir`` API. R2 deliberately
+        does not expose inventory, so reconciliation reports storage unavailable.
         """
         if limit < 1:
             return

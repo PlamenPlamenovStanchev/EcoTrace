@@ -156,6 +156,9 @@ jobs:
       - name: Install locked frontend dependencies
         working-directory: frontend
         run: npm ci
+      - name: Run E2E runtime safety suite
+        working-directory: frontend
+        run: node --test e2e/e2e-runtime-safety.test.mjs
       - name: Install Chromium and Linux dependencies
         working-directory: frontend
         run: ./node_modules/.bin/playwright install --with-deps chromium
