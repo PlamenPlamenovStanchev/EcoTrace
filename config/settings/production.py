@@ -1,3 +1,4 @@
+from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import environ
@@ -34,6 +35,22 @@ _STRICT_DATABASE_TLS_OPTIONS = {
     'sslrootcert': 'system',
     'channel_binding': 'require',
 }
+
+
+def _trusted_ca_bundle() -> str:
+    """Return certifi's packaged CA bundle after a readable-file check."""
+    try:
+        import certifi
+
+        ca_bundle = Path(certifi.where())
+        with ca_bundle.open('rb') as bundle_file:
+            if not bundle_file.read(1):
+                raise OSError('CA bundle is empty.')
+    except (ImportError, OSError, TypeError, ValueError) as error:
+        raise ImproperlyConfigured(
+            'Production trusted CA bundle is unavailable.'
+        ) from error
+    return str(ca_bundle)
 
 
 def _production_database_config():
@@ -74,6 +91,7 @@ def _production_database_config():
         raise ImproperlyConfigured(
             'Production DATABASE_URL TLS options are not effective as required.'
         )
+    effective_options['sslrootcert'] = _trusted_ca_bundle()
     return database_config
 
 

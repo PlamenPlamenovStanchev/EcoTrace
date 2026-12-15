@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import certifi
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
@@ -164,8 +165,13 @@ def test_production_enables_secure_transport_and_cookie_policy(monkeypatch):
     assert settings.DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql'
     assert {
         name: settings.DATABASES['default']['OPTIONS'][name]
-        for name in STRICT_DATABASE_OPTIONS
-    } == STRICT_DATABASE_OPTIONS
+        for name in ('sslmode', 'channel_binding')
+    } == {
+        'sslmode': STRICT_DATABASE_OPTIONS['sslmode'],
+        'channel_binding': STRICT_DATABASE_OPTIONS['channel_binding'],
+    }
+    assert settings.DATABASES['default']['OPTIONS']['sslrootcert'] == certifi.where()
+    assert Path(certifi.where()).is_file()
     assert settings.SESSION_COOKIE_SECURE is True
     assert settings.CSRF_COOKIE_SECURE is True
     assert settings.SESSION_COOKIE_SAMESITE == 'Lax'
@@ -230,6 +236,24 @@ def test_production_rejects_missing_weaker_or_conflicting_database_tls(
 ):
     with pytest.raises(ImproperlyConfigured, match=message):
         _load_production_settings(monkeypatch, DATABASE_URL=database_url)
+
+
+@pytest.mark.parametrize(
+    'ca_bundle_kind',
+    ('missing', 'directory'),
+)
+def test_production_rejects_missing_or_unreadable_certifi_ca_bundle(
+    monkeypatch,
+    tmp_path,
+    ca_bundle_kind,
+):
+    ca_bundle = tmp_path / 'missing-ca.pem'
+    if ca_bundle_kind == 'directory':
+        ca_bundle = tmp_path
+    monkeypatch.setattr(certifi, 'where', lambda: str(ca_bundle))
+
+    with pytest.raises(ImproperlyConfigured, match='trusted CA bundle'):
+        _load_production_settings(monkeypatch)
 
 
 def test_production_uses_fail_closed_private_storage_and_vite_safe_static_storage(monkeypatch):
