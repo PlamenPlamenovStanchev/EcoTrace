@@ -1,3 +1,5 @@
-{% extends 'base.html' %}
-{% block title %}Something went wrong | EcoTrace{% endblock %}
-{% block content %}<section class="card error-page"><p class="eyebrow">500</p><h1>Something went wrong</h1><p>Please return home and try again later.</p><a class="button" href="{% url 'core:home' %}">Return home</a></section>{% endblock %}
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Something went wrong | EcoTrace</title></head>
+<body><main><p>500</p><h1>Something went wrong</h1><p>Please return home and try again later.</p><p><a href="{% url 'core:home' %}">Return home</a></p></main></body>
+</html>

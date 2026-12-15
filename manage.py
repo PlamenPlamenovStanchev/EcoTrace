@@ -4,9 +4,23 @@ import os
 import sys
 
 
+def _default_settings_module(arguments, environment):
+    """Use manifest storage for Heroku's build-time collectstatic command."""
+    if (
+        len(arguments) > 1
+        and arguments[1] == 'collectstatic'
+        and environment.get('STACK') == 'heroku-24'
+    ):
+        return 'config.settings.production'
+    return 'config.settings.development'
+
+
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.development')
+    os.environ.setdefault(
+        'DJANGO_SETTINGS_MODULE',
+        _default_settings_module(sys.argv, os.environ),
+    )
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

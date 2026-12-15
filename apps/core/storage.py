@@ -16,6 +16,7 @@ class EcoTraceStaticFilesStorage(CompressedManifestStaticFilesStorage):
     vite_prefix = 'frontend/'
 
     def hashed_name(self, name, content=None, filename=None):
-        if name.startswith(self.vite_prefix):
-            return name
+        clean_name = self.clean_name(name)
+        if clean_name.startswith(self.vite_prefix):
+            return clean_name
         return super().hashed_name(name, content, filename)
