@@ -30,6 +30,15 @@ PRODUCTION_ENVIRONMENT_KEYS = (
 )
 
 STANDARD_STATICFILES_BACKEND = 'django.contrib.staticfiles.storage.StaticFilesStorage'
+STRICT_DATABASE_OPTIONS = {
+    'sslmode': 'verify-full',
+    'sslrootcert': 'system',
+    'channel_binding': 'require',
+}
+STRICT_DATABASE_URL = (
+    'postgresql://user:password@db.example.test/ecotrace?'
+    'sslmode=verify-full&sslrootcert=system&channel_binding=require'
+)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CHILD_PLATFORM_ENVIRONMENT_KEYS = ('PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP')
 
@@ -63,7 +72,7 @@ def _production_values(**overrides):
         'SECRET_KEY': 'synthetic-production-secret',
         'ALLOWED_HOSTS': 'app.example.test',
         'CSRF_TRUSTED_ORIGINS': 'https://app.example.test',
-        'DATABASE_URL': 'postgresql://user:password@db.example.test/ecotrace?sslmode=require',
+        'DATABASE_URL': STRICT_DATABASE_URL,
         'GOOGLE_OAUTH_ENABLED': 'False',
     }
     values.update(overrides)
@@ -153,6 +162,10 @@ def test_production_enables_secure_transport_and_cookie_policy(monkeypatch):
 
     assert settings.DEBUG is False
     assert settings.DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql'
+    assert {
+        name: settings.DATABASES['default']['OPTIONS'][name]
+        for name in STRICT_DATABASE_OPTIONS
+    } == STRICT_DATABASE_OPTIONS
     assert settings.SESSION_COOKIE_SECURE is True
     assert settings.CSRF_COOKIE_SECURE is True
     assert settings.SESSION_COOKIE_SAMESITE == 'Lax'
@@ -162,6 +175,61 @@ def test_production_enables_secure_transport_and_cookie_policy(monkeypatch):
     assert settings.SECURE_HSTS_SECONDS == 31536000
     assert settings.SECURE_HSTS_INCLUDE_SUBDOMAINS is True
     assert settings.SECURE_HSTS_PRELOAD is False
+
+
+@pytest.mark.parametrize(
+    ('database_url', 'message'),
+    [
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-full&sslrootcert=system',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-full&channel_binding=require',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslrootcert=system&channel_binding=require',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=require&sslrootcert=system&channel_binding=require',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-ca&sslrootcert=system&channel_binding=require',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-full&sslrootcert=system&channel_binding=prefer',
+            'strict TLS verification',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-full&sslmode=require&sslrootcert=system&'
+            'channel_binding=require',
+            'one strict TLS value per setting',
+        ),
+        (
+            'postgresql://user:password@db.example.test/ecotrace?'
+            'sslmode=verify-full&sslrootcert=custom-ca&channel_binding=require',
+            'strict TLS verification',
+        ),
+    ],
+)
+def test_production_rejects_missing_weaker_or_conflicting_database_tls(
+    monkeypatch,
+    database_url,
+    message,
+):
+    with pytest.raises(ImproperlyConfigured, match=message):
+        _load_production_settings(monkeypatch, DATABASE_URL=database_url)
 
 
 def test_production_uses_fail_closed_private_storage_and_vite_safe_static_storage(monkeypatch):

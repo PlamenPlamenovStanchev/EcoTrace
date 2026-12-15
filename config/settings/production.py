@@ -1,4 +1,4 @@
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
@@ -29,17 +29,57 @@ if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS:
         'Production requires explicit ALLOWED_HOSTS.'
     )
 
-DATABASES = {
-    'default': env.db('DATABASE_URL'),
+_STRICT_DATABASE_TLS_OPTIONS = {
+    'sslmode': 'verify-full',
+    'sslrootcert': 'system',
+    'channel_binding': 'require',
 }
 
-if (
-    DATABASES['default']['ENGINE']
-    != 'django.db.backends.postgresql'
-):
-    raise ImproperlyConfigured(
-        'Production requires PostgreSQL.'
-    )
+
+def _production_database_config():
+    """Parse and fail closed on the database TLS contract.
+
+    django-environ maps URL query parameters into Django's database OPTIONS.
+    Validate the raw query too, because its parser otherwise retains only the
+    first duplicate value and would hide a conflicting TLS parameter.
+    """
+    database_url = env.str('DATABASE_URL')
+    query_options = {}
+    for name, value in parse_qsl(
+        urlsplit(database_url).query,
+        keep_blank_values=True,
+    ):
+        normalized_name = name.lower()
+        if normalized_name in _STRICT_DATABASE_TLS_OPTIONS:
+            if normalized_name in query_options:
+                raise ImproperlyConfigured(
+                    'Production DATABASE_URL must contain one strict TLS value per setting.'
+                )
+            query_options[normalized_name] = value
+
+    database_config = environ.Env.db_url_config(database_url)
+    if database_config.get('ENGINE') != 'django.db.backends.postgresql':
+        raise ImproperlyConfigured('Production requires PostgreSQL.')
+
+    if query_options != _STRICT_DATABASE_TLS_OPTIONS:
+        raise ImproperlyConfigured(
+            'Production DATABASE_URL must enforce strict TLS verification.'
+        )
+
+    effective_options = database_config.get('OPTIONS', {})
+    if any(
+        effective_options.get(name) != value
+        for name, value in _STRICT_DATABASE_TLS_OPTIONS.items()
+    ):
+        raise ImproperlyConfigured(
+            'Production DATABASE_URL TLS options are not effective as required.'
+        )
+    return database_config
+
+
+DATABASES = {
+    'default': _production_database_config(),
+}
 
 CSRF_TRUSTED_ORIGINS = env.list(
     'CSRF_TRUSTED_ORIGINS',
