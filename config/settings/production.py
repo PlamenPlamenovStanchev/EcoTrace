@@ -30,6 +30,14 @@ if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS:
         'Production requires explicit ALLOWED_HOSTS.'
     )
 
+# Keep the shared base list unchanged: WhiteNoise only serves the collected
+# production static tree and belongs directly after Django's security layer.
+MIDDLEWARE = [
+    MIDDLEWARE[0],
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    *MIDDLEWARE[1:],
+]
+
 _STRICT_DATABASE_TLS_OPTIONS = {
     'sslmode': 'verify-full',
     'sslrootcert': 'system',

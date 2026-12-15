@@ -160,8 +160,15 @@ def test_production_requires_secret_hosts_database_and_csrf_origins(monkeypatch)
 
 def test_production_enables_secure_transport_and_cookie_policy(monkeypatch):
     settings = _load_production_settings(monkeypatch)
+    from config.settings import base
 
     assert settings.DEBUG is False
+    assert settings.MIDDLEWARE[:2] == [
+        'django.middleware.security.SecurityMiddleware',
+        'whitenoise.middleware.WhiteNoiseMiddleware',
+    ]
+    assert settings.MIDDLEWARE.count('whitenoise.middleware.WhiteNoiseMiddleware') == 1
+    assert 'whitenoise.middleware.WhiteNoiseMiddleware' not in base.MIDDLEWARE
     assert settings.DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql'
     assert {
         name: settings.DATABASES['default']['OPTIONS'][name]

@@ -23,7 +23,7 @@ The Node buildpack must run first so `heroku-postbuild` can perform locked front
 - `release`: migrations only; review the target and release logs before allowing it.
 - `worker`: one `ecotrace`-queue Celery worker with concurrency one. Keep at zero scale until one controlled dispatch/consume/retry/shutdown rehearsal succeeds.
 
-WhiteNoise serves collected staticfiles; Vite's pre-hashed assets must not be rehashed. Verify the manifest, lazy chunks, Leaflet images, favicon, and ordinary Django static assets in the deployed slug.
+Production inserts WhiteNoise immediately after Django's security middleware to serve the collected staticfiles tree; Vite's pre-hashed assets must not be rehashed. Verify the manifest, lazy chunks, Leaflet images, favicon, and ordinary Django static assets in the deployed slug. Private media is not served by WhiteNoise.
 
 ## Deployment rehearsal
 

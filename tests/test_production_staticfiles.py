@@ -6,10 +6,11 @@ from pathlib import Path
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.template.loader import get_template
-from django.test import override_settings
+from django.test import Client, override_settings
 
 from apps.core.storage import EcoTraceStaticFilesStorage
 from apps.core.templatetags import vite
+from config.settings import base
 from manage import _default_settings_module
 
 
@@ -23,26 +24,14 @@ PRODUCTION_STATICFILES = {
     },
 }
 
-
-def test_heroku_build_collectstatic_selects_production_settings_only_on_heroku_24():
-    assert _default_settings_module(
-        ['manage.py', 'collectstatic', '--noinput'],
-        {'STACK': 'heroku-24'},
-    ) == 'config.settings.production'
-    assert _default_settings_module(
-        ['manage.py', 'collectstatic', '--noinput'],
-        {},
-    ) == 'config.settings.development'
-    assert _default_settings_module(
-        ['manage.py', 'runserver'],
-        {'STACK': 'heroku-24'},
-    ) == 'config.settings.development'
+PRODUCTION_MIDDLEWARE = [
+    base.MIDDLEWARE[0],
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    *base.MIDDLEWARE[1:],
+]
 
 
-def test_clean_production_collectstatic_resolves_the_vite_asset_graph(
-    tmp_path,
-    monkeypatch,
-):
+def _write_synthetic_static_source(tmp_path):
     static_source = tmp_path / 'source'
     (static_source / 'images').mkdir(parents=True)
     (static_source / 'css').mkdir()
@@ -74,6 +63,29 @@ def test_clean_production_collectstatic_resolves_the_vite_asset_graph(
         '.map { color: #456; }',
         encoding='utf-8',
     )
+    return static_source
+
+
+def test_heroku_build_collectstatic_selects_production_settings_only_on_heroku_24():
+    assert _default_settings_module(
+        ['manage.py', 'collectstatic', '--noinput'],
+        {'STACK': 'heroku-24'},
+    ) == 'config.settings.production'
+    assert _default_settings_module(
+        ['manage.py', 'collectstatic', '--noinput'],
+        {},
+    ) == 'config.settings.development'
+    assert _default_settings_module(
+        ['manage.py', 'runserver'],
+        {'STACK': 'heroku-24'},
+    ) == 'config.settings.development'
+
+
+def test_clean_production_collectstatic_resolves_the_vite_asset_graph(
+    tmp_path,
+    monkeypatch,
+):
+    static_source = _write_synthetic_static_source(tmp_path)
     static_root = tmp_path / 'collected'
     with override_settings(
         STATIC_ROOT=static_root,
@@ -121,6 +133,36 @@ def test_clean_production_collectstatic_resolves_the_vite_asset_graph(
             '<link rel="stylesheet" href="/static/frontend/assets/main-vite.css">'
             f'<script type="module" src="/static/frontend/{entry["file"]}"></script>'
         )
+
+
+def test_production_middleware_serves_collected_static_files_only(tmp_path):
+    static_source = _write_synthetic_static_source(tmp_path)
+    static_root = tmp_path / 'collected'
+    with override_settings(
+        DEBUG=False,
+        MIDDLEWARE=PRODUCTION_MIDDLEWARE,
+        STATIC_ROOT=static_root,
+        STATICFILES_DIRS=[static_source],
+        STORAGES=PRODUCTION_STATICFILES,
+    ):
+        call_command('collectstatic', interactive=False, verbosity=0, clear=True)
+        storage = EcoTraceStaticFilesStorage(location=static_root, base_url='/static/')
+        client = Client()
+
+        css_response = client.get(storage.url('css/ecotrace.css'), secure=True)
+        favicon_response = client.get(storage.url('images/favicon.svg'), secure=True)
+        vite_response = client.get(
+            storage.url('frontend/assets/main-vite.js'),
+            secure=True,
+        )
+
+        assert css_response.status_code == 200
+        assert css_response['Content-Type'].startswith('text/css')
+        assert favicon_response.status_code == 200
+        assert favicon_response['Content-Type'].startswith('image/svg+xml')
+        assert vite_response.status_code == 200
+        assert 'javascript' in vite_response['Content-Type']
+        assert client.get('/media/private/unpublished-file.jpg', secure=True).status_code == 404
 
 
 def test_vite_prefix_hashing_normalizes_windows_paths_and_hashes_other_files():
