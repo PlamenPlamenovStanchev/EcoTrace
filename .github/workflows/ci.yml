@@ -94,7 +94,7 @@ jobs:
       ECOTRACE_RUN_POSTGRES_CONCURRENCY: '1'
     services:
       postgres:
-        image: postgres:17.12-bookworm
+        image: public.ecr.aws/docker/library/postgres:17.12-bookworm
         env:
           POSTGRES_DB: ecotrace_ci
           POSTGRES_USER: ecotrace_ci
