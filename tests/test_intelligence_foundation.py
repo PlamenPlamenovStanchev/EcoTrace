@@ -15,7 +15,7 @@ from apps.intelligence.tools import calculate_completeness, validate_retrieval_r
 def configuration(*, enabled=False):
     return IntelligenceConfiguration(
         enabled=enabled,
-        knowledge_base_path=Path('C:/intelligence/knowledge-base'),
+        knowledge_base_path=Path(__file__).resolve().parent / 'synthetic-knowledge-base',
         model='openrouter/test-model' if enabled else '',
         timeout_seconds=10,
         max_tokens=400,
@@ -65,6 +65,19 @@ def test_contract_rejects_unsupported_version_and_partial_counts():
         ObservationAnalysisInput(description='Observed.', category='Water', contract_version='v2')
     with pytest.raises(ValueError):
         ObservationAnalysisInput(description='Observed.', category='Water', valid_samples=1)
+
+
+def test_configuration_rejects_relative_knowledge_base_path():
+    with pytest.raises(ValueError, match='KNOWLEDGE_BASE_PATH'):
+        IntelligenceConfiguration(
+            enabled=False,
+            knowledge_base_path=Path('relative-knowledge-base'),
+            model='',
+            timeout_seconds=10,
+            max_tokens=400,
+            max_steps=12,
+            max_tool_calls=8,
+        ).validate()
 
 
 def test_state_preserves_six_roles_and_human_review_boundary():
