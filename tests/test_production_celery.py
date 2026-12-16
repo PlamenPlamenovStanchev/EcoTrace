@@ -1,6 +1,7 @@
 import ssl
 
 import pytest
+from celery import Celery
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
 
@@ -49,6 +50,9 @@ def test_enabled_production_dispatch_uses_verified_upstash_tls_and_resource_limi
 
     assert settings['CELERY_PROCESSING_DISPATCH_ENABLED'] is True
     assert settings['CELERY_BROKER_URL'].startswith('rediss://')
+    assert settings['CELERY_BROKER_URL'].endswith(
+        'ssl_cert_reqs=required&ssl_check_hostname=true'
+    )
     assert settings['CELERY_BROKER_USE_SSL'] == {
         'ssl_cert_reqs': ssl.CERT_REQUIRED,
         'ssl_check_hostname': True,
@@ -63,6 +67,35 @@ def test_enabled_production_dispatch_uses_verified_upstash_tls_and_resource_limi
         ssl=settings['CELERY_BROKER_USE_SSL'],
     )
     assert connection.ssl == settings['CELERY_BROKER_USE_SSL']
+
+
+def test_canonical_broker_url_secures_celery_read_write_and_clone_connections():
+    settings = {}
+    configure_production_celery(
+        settings,
+        FakeEnvironment(
+            enabled=True,
+            broker_url='rediss://:synthetic-token@regional-broker.upstash.io:6379/0',
+        ),
+    )
+    app = Celery('production-celery-tls-probe', set_as_current=False)
+    app.conf.update(
+        broker_url=settings['CELERY_BROKER_URL'],
+        # Reproduce the worker warning's unsafe input: Kombu receives a
+        # rediss URL after the Celery SSL mapping has been lost.  The canonical
+        # URL itself must still construct a secure mapping on every path.
+        broker_use_ssl=False,
+    )
+
+    read_connection = app.connection_for_read()
+    write_connection = app.connection_for_write()
+    cloned_connection = read_connection.clone()
+
+    for connection in (read_connection, write_connection, cloned_connection):
+        assert connection.ssl == {
+            'ssl_cert_reqs': ssl.CERT_REQUIRED,
+            'ssl_check_hostname': True,
+        }
 
 
 @pytest.mark.parametrize(

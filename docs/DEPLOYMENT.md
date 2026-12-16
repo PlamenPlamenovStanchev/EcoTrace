@@ -10,7 +10,7 @@ This is an owner-operated deployment checklist, not evidence of a deployment. Go
 - `.python-version` is `3.13`; do not add deprecated `runtime.txt`. The deployed Python buildpack runs `collectstatic` unless `DISABLE_COLLECTSTATIC` is set. On the confirmed Heroku-24 build stack, `manage.py` selects production settings specifically for that build-time command, so WhiteNoise's manifest is post-processed. Do not set that variable.
 - Neon PostgreSQL runtime URL in `DATABASE_URL` must use the application/runtime endpoint and exactly these TLS query parameters: `sslmode=verify-full`, `sslrootcert=system`, and `channel_binding=require`. Production settings reject missing, weaker, duplicate, or conflicting values, then replace the effective `sslrootcert` with certifi's packaged, readable CA bundle; no operator-supplied CA path is accepted. Backup work remains inactive and needs its separately authorized direct endpoint.
 - Private R2 bucket and bucket-scoped application credential: `R2_ENABLED=True`, HTTPS endpoint, bucket, key ID, secret, and `R2_REGION=auto`. Keep bucket public access off.
-- Upstash `CELERY_BROKER_URL` only as authenticated query-free `rediss://...upstash.io:<port>/0`; set `CELERY_PROCESSING_DISPATCH_ENABLED=False` until the worker rehearsal.
+- Upstash `CELERY_BROKER_URL` only as authenticated query-free `rediss://...upstash.io:<port>/0`; production settings append Kombu's internal `ssl_cert_reqs=required` and `ssl_check_hostname=true` parameters after validation. Set `CELERY_PROCESSING_DISPATCH_ENABLED=False` until the worker rehearsal.
 - Production-only `SECRET_KEY`, `ALLOWED_HOSTS`, and HTTPS `CSRF_TRUSTED_ORIGINS`. Do not place production values in Git or command lines. The ignored local `.env` is for development-only values and must never contain production credentials.
 
 Authoritative references: [Heroku Node.js Support](https://devcenter.heroku.com/articles/nodejs-support), [Managing Buildpacks](https://devcenter.heroku.com/articles/managing-buildpacks), [Heroku Django configuration](https://devcenter.heroku.com/articles/django-app-configuration), [Heroku Python support](https://devcenter.heroku.com/articles/python-support), [Procfile](https://devcenter.heroku.com/articles/procfile), and [Heroku pricing](https://www.heroku.com/pricing/).
@@ -36,6 +36,12 @@ Perform these commands only as the owner, after reviewing charges and confirming
 5. Deploy the reviewed commit with `git push heroku HEAD:main`, inspect build output for the root npm lock install, frontend `heroku-postbuild`, Python dependency install, and production `collectstatic` output that reports post-processing. Inspect the release-phase migration output and stop if the database target is not the intended Neon database.
 6. Scale **only** the web process: `heroku ps:scale web=1 worker=0 -a <app>`. Do not add a scheduler. Run `heroku run python manage.py check --deploy --settings=config.settings.production -a <app>`, then verify HTTPS redirect/HSTS/cookies, host/CSRF behavior, static assets, normal login, and authenticated private-media authorization.
 7. Re-run the bounded R2 and Upstash probes from `docs/PRODUCTION_READINESS.md` in isolated processes. Their accepted connectivity results do not prove application worker execution. Keep Google OAuth and backup scheduling disabled. A future separately approved worker rehearsal may enable dispatch, scale `worker=1`, test one synthetic task, then return dispatch to false and worker to zero on any failure.
+
+After a worker release, verify Celery's actual read/write/clone connection objects without printing the broker URL or credentials:
+
+```powershell
+heroku run python manage.py shell --settings=config.settings.production -a <app> -c "import ssl; from config.celery import app; r=app.connection_for_read(); w=app.connection_for_write(); c=r.clone(); expected={'ssl_cert_reqs': ssl.CERT_REQUIRED, 'ssl_check_hostname': True}; assert all(x.ssl == expected for x in (r, w, c)); print('Celery TLS connection policy PASS')"
+```
 
 ## Costs, safety, and decommissioning
 

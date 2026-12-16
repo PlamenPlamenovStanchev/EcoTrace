@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ssl
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -38,7 +38,24 @@ def _validated_upstash_broker_url(value: str) -> str:
         raise ImproperlyConfigured(
             'CELERY_BROKER_URL must be an authenticated, query-free Upstash rediss URL.'
         )
-    return broker_url
+    # Kombu 5.7 parses SSL query parameters into its Connection.ssl mapping.
+    # This remains intact when Celery creates read/write connections and their
+    # clones.  The operator-provided value must remain query-free so it cannot
+    # weaken this internally constructed policy.
+    return urlunsplit(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            parsed.path or '/0',
+            urlencode(
+                {
+                    'ssl_cert_reqs': 'required',
+                    'ssl_check_hostname': 'true',
+                }
+            ),
+            '',
+        )
+    )
 
 
 def configure_production_celery(settings, env) -> None:
