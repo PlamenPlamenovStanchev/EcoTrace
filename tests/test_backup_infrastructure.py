@@ -37,6 +37,11 @@ from apps.core.backup_configuration import (
     safe_backup_failure_diagnostic,
 )
 from apps.core.management.commands.create_encrypted_backup import _run_stage
+from apps.core.management.commands.apply_backup_retention import (
+    _match_expected_newest,
+    _run_stage as retention_run_stage,
+    _validate_expected_newest,
+)
 from apps.core.management.commands.verify_restored_backup import _local_restore_url
 
 
@@ -406,6 +411,34 @@ def test_stage_diagnostic_redacts_exception_text_and_uses_allowlisted_code():
     assert secret_like_text not in str(raised.value)
     assert safe_backup_failure_diagnostic("encryption_key", OSError(secret_like_text)) == (
         "Backup failed: stage=encryption_key category=local_io code=ENCRYPTION_KEY_INVALID."
+    )
+
+
+def test_retention_diagnostics_redact_errors_and_validate_same_run_key():
+    key = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
+    _validate_expected_newest(key)
+    _match_expected_newest(key, key)
+    with pytest.raises(CommandError) as invalid:
+        retention_run_stage("retention_expected_newest", lambda: _validate_expected_newest("private/key"))
+    assert str(invalid.value) == (
+        "Backup failed: stage=retention_expected_newest category=operational "
+        "code=RETENTION_EXPECTED_NEWEST_INVALID."
+    )
+
+    secret_like_text = "https://private.example/credential-not-for-logs"
+    with pytest.raises(CommandError) as mismatch:
+        retention_run_stage("retention_newest_match", lambda: _match_expected_newest(key, secret_like_text))
+    assert str(mismatch.value) == (
+        "Backup failed: stage=retention_newest_match category=operational "
+        "code=RETENTION_NEWEST_MISMATCH."
+    )
+    assert secret_like_text not in str(mismatch.value)
+
+    provider_failure = BackupError("provider response must not be logged")
+    provider_failure.__cause__ = FakeClientError("AccessDenied")
+    assert safe_backup_failure_diagnostic("retention_inventory", provider_failure) == (
+        "Backup failed: stage=retention_inventory category=provider "
+        "code=RETENTION_INVENTORY_FAILED provider_code=AccessDenied."
     )
 
 

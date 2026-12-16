@@ -58,7 +58,7 @@ _SAFE_R2_ERROR_CODES = frozenset({
 _SAFE_R2_HTTP_STATUSES = frozenset({400, 403, 404, 409, 411, 412})
 
 
-def _safe_r2_provider_code(error: Exception) -> str:
+def safe_r2_provider_code(error: Exception) -> str:
     """Extract only a small, non-sensitive R2 error classification."""
     response = getattr(error, "response", None)
     if not isinstance(response, dict):
@@ -70,6 +70,23 @@ def _safe_r2_provider_code(error: Exception) -> str:
     if status in _SAFE_R2_HTTP_STATUSES:
         return f"HTTP_{status}"
     return "UNKNOWN"
+
+
+def chained_safe_r2_provider_code(error: Exception) -> str | None:
+    """Find a provider response in an exception chain without exposing it."""
+    current = error
+    for _ in range(4):
+        if isinstance(getattr(current, "response", None), dict):
+            return safe_r2_provider_code(current)
+        current = current.__cause__ or current.__context__
+        if current is None:
+            return None
+    return None
+
+
+def _safe_r2_provider_code(error: Exception) -> str:
+    """Backward-compatible internal alias for existing upload helpers."""
+    return safe_r2_provider_code(error)
 
 
 def sha256_file(path: Path) -> str:

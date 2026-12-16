@@ -55,6 +55,16 @@ Retention is deterministic UTC policy: retain the union of the newest 7 calendar
 .\.venv\Scripts\python.exe manage.py apply_backup_retention --settings=config.settings.backup --delete --expected-newest=<same-run-verified-key>
 ```
 
+For the owner’s non-destructive retention credential check, use an isolated terminal with only the four `BACKUP_RETENTION_R2_*` values supplied from the approved secret manager and map them to the command names without printing values: `BACKUP_R2_ENDPOINT_URL`, `BACKUP_R2_BUCKET_NAME`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, plus `BACKUP_R2_REGION=auto`. Then run only:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py apply_backup_retention --settings=config.settings.backup
+```
+
+Expected output is aggregate-only: `Retention dry run: protect <n> objects; would delete <n> objects.` Do not add `--delete`, `--expected-newest`, or `BACKUP_RETENTION_DELETE_ENABLED` for this check.
+
+Failures report only fixed `stage`, `category`, and code. Retention stages are `retention_configuration`, `retention_expected_newest`, `retention_r2_client`, `retention_inventory`, `retention_planning`, `retention_newest_match`, `retention_verification`, `retention_consistency`, and `retention_deletion`; provider-derived classifications remain allowlisted and never include an R2 response, object key, URL, or credential.
+
 Before `--delete`, the command downloads, authenticates, decrypts, and validates the newest backup within the 1 GiB artifact limit. It then takes a fresh inventory; a changed inventory or object size aborts deletion. Each deletion is freshly size-checked and limited to a recognised candidate. A provider failure stops the operation and reports failure; already deleted older candidates are not recreated, while retained and newest backups are never targets. No broad bucket deletion is allowed.
 
 ## GitHub Actions backup automation
