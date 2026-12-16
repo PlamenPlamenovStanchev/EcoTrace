@@ -4,12 +4,12 @@ This provides a manual encrypted-backup execution command. It is not a scheduled
 
 ## Architecture and contracts
 
-Use a dedicated, direct Neon backup connection in `BACKUP_DATABASE_URL`; it must use `sslmode=verify-full` and must not be a `-pooler` endpoint. Run `pg_dump --format=custom`, then `pg_restore --list` to validate the archive. Production Neon is PostgreSQL 18: backup execution now preflights both tools and rejects versions below 18. Local PostgreSQL 14.13 tools are therefore unsuitable for production backup execution.
+Use a dedicated, direct Neon backup connection in `BACKUP_DATABASE_URL`; it must use `sslmode=verify-full`, system trust roots, required channel binding, and must not be a `-pooler` endpoint. The command passes only dedicated libpq values to `pg_dump`, including `PGSSLMODE=verify-full`, `PGSSLROOTCERT=system`, and `PGCHANNELBINDING=require`. Run `pg_dump --format=custom`, then `pg_restore --list` to validate the archive. Production Neon is PostgreSQL 18: backup execution now preflights both tools and rejects versions below 18. Local PostgreSQL 14.13 tools are therefore unsuitable for production backup execution.
 
 Use separate R2 credentials, never the application token:
 
 - `MEDIA_BACKUP_R2_ENDPOINT_URL`, `MEDIA_BACKUP_R2_BUCKET_NAME`, `MEDIA_BACKUP_R2_ACCESS_KEY_ID`, `MEDIA_BACKUP_R2_SECRET_ACCESS_KEY`, `MEDIA_BACKUP_R2_REGION=auto`: source media, Object Read only.
-- `BACKUP_R2_ENDPOINT_URL`, `BACKUP_R2_BUCKET_NAME=ecotrace-backups`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_REGION=auto`: dedicated backup bucket, Object Read/Write only inside `ecotrace-backups/`; no delete permission is needed for this command.
+- `BACKUP_R2_ENDPOINT_URL`, `BACKUP_R2_BUCKET_NAME=ecotrace-backup`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_REGION=auto`: dedicated backup bucket, Object Read/Write only inside the `ecotrace-backups/` object namespace; no delete permission is needed for this command.
 - `BACKUP_RETENTION_R2_ENDPOINT_URL`, `BACKUP_RETENTION_R2_BUCKET_NAME`, `BACKUP_RETENTION_R2_ACCESS_KEY_ID`, `BACKUP_RETENTION_R2_SECRET_ACCESS_KEY`: a separate bucket-scoped Read/List/Delete credential used only by the retention workflow step after restore acceptance.
 - `BACKUP_ENCRYPTION_KEY`: separately managed, URL-safe base64 encoding of exactly 32 random bytes. It is not stored with an artifact or R2 credential.
 
@@ -19,10 +19,10 @@ Media inventory uses the S3-compatible R2 API with pagination, validates every k
 
 ## Safe manual runbook
 
-1. Create `ecotrace-backups` as a private R2 bucket. Create separate, bucket-scoped read-only source and restricted backup credentials. Do not expose public URLs.
+1. Use `ecotrace-media` as the private source bucket and `ecotrace-backup` as the private destination bucket. Create separate, bucket-scoped read-only source and restricted backup credentials. Do not expose public URLs.
 2. Install a `pg_dump`/`pg_restore` client compatible with the Neon server (the local developer machine currently has v14 only; verify it is not older than Neon before use).
 3. In an isolated operator environment, set only the dedicated backup variables from a secret manager: `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, the four `MEDIA_BACKUP_R2_*` source values, and the four `BACKUP_R2_*` destination values. Do not provide `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_HOSTS`, or `CSRF_TRUSTED_ORIGINS`; backup commands use `config.settings.backup`, whose default Django connection is in-memory SQLite. Set `MEDIA_BACKUP_R2_REGION=auto` and `BACKUP_R2_REGION=auto`.
-4. Confirm the source and destination bucket names differ, the source policy is read-only, the destination policy is restricted to `ecotrace-backups/`, and the encryption key is stored independently of both R2 credential sets.
+4. Confirm the source and destination bucket names differ, the source policy is read-only, the destination policy is restricted to the `ecotrace-backups/` object namespace, and the encryption key is stored independently of both R2 credential sets.
 5. Run the command with the deployed revision, a compatible `pg_dump`/`pg_restore`, and conservative limits:
 
    ```powershell
@@ -57,7 +57,9 @@ Before `--delete`, the command downloads, authenticates, decrypts, and validates
 
 `.github/workflows/backup.yml` is manual-only (`workflow_dispatch`), runs in the protected `production-backup` environment, has read-only repository permissions, immutable action pins, a 45-minute timeout, and non-cancelling `production-backup` concurrency. It installs PostgreSQL 18 client tools from PostgreSQL's signed APT repository, then invokes the existing encrypted backup command. It does not upload plaintext artifacts to GitHub.
 
-Create the protected environment and restrict approval to backup operators. The create/verify workflow requires only the dedicated backup secrets: `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, the four `MEDIA_BACKUP_R2_*` source values, and the four `BACKUP_R2_*` upload/read values. It deliberately does not accept web `SECRET_KEY`, application `DATABASE_URL`, `ALLOWED_HOSTS`, or `CSRF_TRUSTED_ORIGINS`. Retention remains disabled; only after restore acceptance add the separate four `BACKUP_RETENTION_R2_*` read/list/delete values. Source R2 credentials are read-only; upload credentials are read/write only within `ecotrace-backups/`; retention credentials are separately scoped to that namespace. Do not expose this environment to pull requests.
+Create the protected environment and restrict approval to backup operators. The create/verify workflow requires only the dedicated backup secrets: `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, the four `MEDIA_BACKUP_R2_*` source values, and the four `BACKUP_R2_*` upload/read values. It deliberately does not accept web `SECRET_KEY`, application `DATABASE_URL`, `ALLOWED_HOSTS`, or `CSRF_TRUSTED_ORIGINS`. Retention remains disabled; only after restore acceptance add the separate four `BACKUP_RETENTION_R2_*` read/list/delete values. Source R2 credentials are read-only; upload credentials are read/write only within the `ecotrace-backups/` object namespace in `ecotrace-backup`; retention credentials are separately scoped to that namespace. Do not expose this environment to pull requests.
+
+On failure, the workflow reports only `stage`, `category`, and a fixed code (for example, `stage=neon_pg_dump category=operational code=NEON_DUMP_FAILED`). It never reports subprocess stderr, provider responses, URLs, credentials, or object keys. Use the stage/code to request operator-side provider diagnostics without copying secrets into Actions logs.
 
 Run Actions → **Manual encrypted backup**, type `BACKUP`, and approve the protected environment. The workflow records the newly created verified backup key only as an in-run output. Retention deletion remains disabled even when the input says `DELETE`: enable the protected-environment variable `BACKUP_RETENTION_DELETE_ENABLED=true` only after an owner accepts an isolated restore rehearsal. With both that variable and `DELETE`, retention receives `--expected-newest` set to the exact artifact from the same workflow run and refuses deletion if inventory has changed or that artifact is not newest.
 

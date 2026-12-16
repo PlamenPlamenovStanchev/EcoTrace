@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -226,8 +226,20 @@ def parse_direct_neon_backup_url(value: str) -> dict[str, str]:
     parsed = urlsplit(value)
     if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname or "-pooler" in parsed.hostname:
         raise ImproperlyConfigured("BACKUP_DATABASE_URL must use a direct Neon PostgreSQL endpoint.")
-    query = dict(part.split("=", 1) for part in parsed.query.split("&") if "=" in part)
-    if query.get("sslmode") != "verify-full" or not parsed.username or not parsed.password or not parsed.path.strip("/"):
+    query = {}
+    for name, option in parse_qsl(parsed.query, keep_blank_values=True):
+        normalized = name.lower()
+        if normalized in query:
+            raise ImproperlyConfigured("BACKUP_DATABASE_URL contains duplicate TLS options.")
+        query[normalized] = option
+    if (
+        query.get("sslmode") != "verify-full"
+        or query.get("sslrootcert", "system") != "system"
+        or query.get("channel_binding", "require") != "require"
+        or not parsed.username
+        or not parsed.password
+        or not parsed.path.strip("/")
+    ):
         raise ImproperlyConfigured("BACKUP_DATABASE_URL requires credentials and sslmode=verify-full.")
     return {"host": parsed.hostname, "port": str(parsed.port or 5432), "database": unquote(parsed.path.lstrip("/")), "user": unquote(parsed.username), "password": unquote(parsed.password)}
 
@@ -252,10 +264,19 @@ def preflight_pg_tools(*, pg_dump: str = "pg_dump", pg_restore: str = "pg_restor
         raise BackupError("PostgreSQL backup tools are not compatible with production.")
 
 
-def run_pg_dump(database_url: str, destination: Path, *, pg_dump: str = "pg_dump", pg_restore: str = "pg_restore") -> None:
-    """Create and locally validate a custom archive without placing a URL in argv."""
+def run_pg_dump(database_url: str, destination: Path, *, pg_dump: str = "pg_dump") -> None:
+    """Create a custom archive without placing a URL in argv."""
     connection = parse_direct_neon_backup_url(database_url)
-    environment = {"PGHOST": connection["host"], "PGPORT": connection["port"], "PGDATABASE": connection["database"], "PGUSER": connection["user"], "PGPASSWORD": connection["password"], "PGSSLMODE": "verify-full"}
+    environment = {
+        "PGHOST": connection["host"],
+        "PGPORT": connection["port"],
+        "PGDATABASE": connection["database"],
+        "PGUSER": connection["user"],
+        "PGPASSWORD": connection["password"],
+        "PGSSLMODE": "verify-full",
+        "PGSSLROOTCERT": "system",
+        "PGCHANNELBINDING": "require",
+    }
     # Keep unrelated application and object-storage credentials out of the
     # pg_dump process.  libpq receives only its dedicated connection values.
     inherited = {
@@ -268,11 +289,35 @@ def run_pg_dump(database_url: str, destination: Path, *, pg_dump: str = "pg_dump
         dumped = subprocess.run([pg_dump, "--format=custom", "--no-owner", "--no-privileges", "--file", str(destination)], env=safe_environment, capture_output=True, text=False, timeout=1800, check=False)
         if dumped.returncode != 0 or not destination.is_file() or not destination.stat().st_size:
             raise BackupError("pg_dump did not produce a usable backup archive.")
-        inspected = subprocess.run([pg_restore, "--list", str(destination)], env=safe_environment, capture_output=True, text=False, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise BackupError("PostgreSQL backup tooling did not complete.") from error
+
+
+def validate_pg_dump_archive(destination: Path, *, pg_restore: str = "pg_restore") -> None:
+    """Validate a locally created custom archive without database credentials."""
+    inherited = {
+        name: os.environ[name]
+        for name in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LANG")
+        if name in os.environ
+    }
+    try:
+        inspected = subprocess.run(
+            [pg_restore, "--list", str(destination)],
+            env=inherited,
+            capture_output=True,
+            text=False,
+            timeout=120,
+            check=False,
+        )
         if inspected.returncode != 0:
             raise BackupError("pg_restore could not validate the database archive.")
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise BackupError("PostgreSQL backup tooling did not complete.") from error
+        raise BackupError("PostgreSQL archive validation did not complete.") from error
+
+
+def validate_encryption_key(encoded_key: str) -> None:
+    """Check the backup key format without exposing key material."""
+    _encryption_key(encoded_key)
 
 
 def make_r2_client(*, endpoint_url: str, access_key_id: str, secret_access_key: str, region_name: str = "auto"):

@@ -24,15 +24,28 @@ from apps.core.backup import (
     run_pg_dump,
     snapshot_media,
     upload_encrypted_backup,
+    validate_encryption_key,
+    validate_pg_dump_archive,
     verify_uploaded_backup,
 )
+from apps.core.backup_configuration import safe_backup_failure_diagnostic
 
 
 def _configuration(name: str) -> str:
     value = getattr(settings, name, None) or os.environ.get(name, "")
     if not isinstance(value, str) or not value.strip():
-        raise CommandError(f"{name} is required.")
+        raise ImproperlyConfigured("Backup configuration is incomplete.")
     return value.strip()
+
+
+def _run_stage(stage: str, action):
+    """Convert operational failures to fixed, non-sensitive diagnostics."""
+    try:
+        return action()
+    except (BackupError, ImproperlyConfigured, OSError) as error:
+        raise CommandError(safe_backup_failure_diagnostic(stage, error)) from None
+    except Exception as error:
+        raise CommandError(safe_backup_failure_diagnostic(stage, error)) from None
 
 
 class Command(BaseCommand):
@@ -56,27 +69,29 @@ class Command(BaseCommand):
         )):
             raise CommandError("Backup limits must be positive.")
 
-        try:
-            source_client = make_r2_client(
+        def configure_clients():
+            source = make_r2_client(
                 endpoint_url=_configuration("MEDIA_BACKUP_R2_ENDPOINT_URL"),
                 access_key_id=_configuration("MEDIA_BACKUP_R2_ACCESS_KEY_ID"),
                 secret_access_key=_configuration("MEDIA_BACKUP_R2_SECRET_ACCESS_KEY"),
                 region_name=_configuration("MEDIA_BACKUP_R2_REGION"),
             )
-            destination_client = make_r2_client(
+            destination = make_r2_client(
                 endpoint_url=_configuration("BACKUP_R2_ENDPOINT_URL"),
                 access_key_id=_configuration("BACKUP_R2_ACCESS_KEY_ID"),
                 secret_access_key=_configuration("BACKUP_R2_SECRET_ACCESS_KEY"),
                 region_name=_configuration("BACKUP_R2_REGION"),
             )
-        except ImproperlyConfigured as error:
-            raise CommandError("Backup configuration is invalid.") from error
-        source_bucket = _configuration("MEDIA_BACKUP_R2_BUCKET_NAME")
-        destination_bucket = _configuration("BACKUP_R2_BUCKET_NAME")
+            return source, destination
+
+        source_client, destination_client = _run_stage("configuration", configure_clients)
+        source_bucket = _run_stage("configuration", lambda: _configuration("MEDIA_BACKUP_R2_BUCKET_NAME"))
+        destination_bucket = _run_stage("configuration", lambda: _configuration("BACKUP_R2_BUCKET_NAME"))
         if source_bucket == destination_bucket:
-            raise CommandError("Source media and destination backup buckets must be separate.")
-        encryption_key = _configuration("BACKUP_ENCRYPTION_KEY")
-        database_url = _configuration("BACKUP_DATABASE_URL")
+            raise CommandError("Backup failed: stage=configuration category=configuration code=CONFIGURATION_INVALID.")
+        encryption_key = _run_stage("configuration", lambda: _configuration("BACKUP_ENCRYPTION_KEY"))
+        _run_stage("encryption_key", lambda: validate_encryption_key(encryption_key))
+        database_url = _run_stage("configuration", lambda: _configuration("BACKUP_DATABASE_URL"))
         created_at = datetime.now(UTC)
         backup_key = new_backup_key(created_at=created_at)
 
@@ -87,32 +102,44 @@ class Command(BaseCommand):
                 media = workspace / "media.tar"
                 bundle = workspace / "bundle.tar"
                 encrypted = workspace / "bundle.tar.enc"
-                preflight_pg_tools(pg_dump=options["pg_dump"], pg_restore=options["pg_restore"])
-                run_pg_dump(database_url, database, pg_dump=options["pg_dump"], pg_restore=options["pg_restore"])
-                if database.stat().st_size > options["max_database_bytes"]:
-                    raise BackupError("Database backup byte limit was exceeded.")
-                media_objects = snapshot_media(
+                _run_stage("postgres_tools", lambda: preflight_pg_tools(
+                    pg_dump=options["pg_dump"], pg_restore=options["pg_restore"],
+                ))
+                _run_stage("neon_pg_dump", lambda: run_pg_dump(
+                    database_url, database, pg_dump=options["pg_dump"],
+                ))
+                _run_stage("pg_restore_validation", lambda: validate_pg_dump_archive(
+                    database, pg_restore=options["pg_restore"],
+                ))
+                _run_stage("neon_pg_dump", lambda: _check_database_size(
+                    database, options["max_database_bytes"],
+                ))
+                media_objects = _run_stage("source_media", lambda: snapshot_media(
                     source_client,
                     source_bucket,
                     media,
                     max_objects=options["max_media_objects"],
                     max_bytes=options["max_media_bytes"],
-                )
-                if database.stat().st_size + media.stat().st_size > options["max_artifact_bytes"] - CHUNK_SIZE:
-                    raise BackupError("Backup bundle would exceed the configured artifact size limit.")
-                build_bundle(
+                ))
+                _run_stage("bundle_creation", lambda: _check_bundle_size(
+                    database, media, options["max_artifact_bytes"],
+                ))
+                _run_stage("bundle_creation", lambda: build_bundle(
                     database=database,
                     media=media,
                     media_objects=media_objects,
                     revision=revision,
                     created_at=created_at,
                     destination=bundle,
-                )
-                encrypt_file(bundle, encrypted, encryption_key)
-                if encrypted.stat().st_size > options["max_artifact_bytes"]:
-                    raise BackupError("Encrypted backup exceeds the configured artifact size limit.")
-                upload_encrypted_backup(destination_client, destination_bucket, backup_key, encrypted)
-                manifest = verify_uploaded_backup(
+                ))
+                _run_stage("encryption", lambda: encrypt_file(bundle, encrypted, encryption_key))
+                _run_stage("encryption", lambda: _check_encrypted_size(
+                    encrypted, options["max_artifact_bytes"],
+                ))
+                _run_stage("destination_upload", lambda: upload_encrypted_backup(
+                    destination_client, destination_bucket, backup_key, encrypted,
+                ))
+                manifest = _run_stage("remote_verification", lambda: verify_uploaded_backup(
                     destination_client,
                     destination_bucket,
                     backup_key,
@@ -120,10 +147,25 @@ class Command(BaseCommand):
                     encryption_key,
                     workspace / "verification",
                     max_bytes=options["max_artifact_bytes"],
-                )
-        except (BackupError, ImproperlyConfigured, OSError) as error:
-            raise CommandError("Encrypted backup creation failed.") from error
+                ))
+        except OSError as error:
+            raise CommandError(safe_backup_failure_diagnostic("workspace", error)) from None
 
         self.stdout.write(self.style.SUCCESS(
             f"Encrypted backup verified: {backup_key} ({manifest['media']['object_count']} media objects)."
         ))
+
+
+def _check_database_size(database: Path, maximum: int) -> None:
+    if database.stat().st_size > maximum:
+        raise BackupError("Database backup byte limit was exceeded.")
+
+
+def _check_bundle_size(database: Path, media: Path, maximum: int) -> None:
+    if database.stat().st_size + media.stat().st_size > maximum - CHUNK_SIZE:
+        raise BackupError("Backup bundle would exceed the configured artifact size limit.")
+
+
+def _check_encrypted_size(encrypted: Path, maximum: int) -> None:
+    if encrypted.stat().st_size > maximum:
+        raise BackupError("Encrypted backup exceeds the configured artifact size limit.")

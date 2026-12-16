@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from django.core.management.base import CommandError
 
 from apps.core.backup import (
     BackupError,
@@ -15,6 +16,7 @@ from apps.core.backup import (
     list_backup_inventory,
     plan_retention,
     preflight_pg_tools,
+    run_pg_dump,
     retention_candidates,
     snapshot_media,
     upload_encrypted_backup,
@@ -26,7 +28,9 @@ from apps.core.backup import (
 from apps.core.backup_configuration import (
     BACKUP_EXECUTION_VARIABLES,
     missing_backup_execution_variables,
+    safe_backup_failure_diagnostic,
 )
+from apps.core.management.commands.create_encrypted_backup import _run_stage
 
 
 KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="  # 32 synthetic zero bytes
@@ -283,3 +287,46 @@ def test_backup_configuration_diagnostics_return_missing_names_only():
         "BACKUP_ENCRYPTION_KEY",
         "BACKUP_R2_SECRET_ACCESS_KEY",
     )
+
+
+def test_stage_diagnostic_redacts_exception_text_and_uses_allowlisted_code():
+    secret_like_text = "postgresql://backup-user:do-not-log@private.example/hidden"
+
+    def failed_dump():
+        raise BackupError(secret_like_text)
+
+    with pytest.raises(CommandError) as raised:
+        _run_stage("neon_pg_dump", failed_dump)
+
+    assert str(raised.value) == (
+        "Backup failed: stage=neon_pg_dump category=operational code=NEON_DUMP_FAILED."
+    )
+    assert secret_like_text not in str(raised.value)
+    assert safe_backup_failure_diagnostic("encryption_key", OSError(secret_like_text)) == (
+        "Backup failed: stage=encryption_key category=local_io code=ENCRYPTION_KEY_INVALID."
+    )
+
+
+def test_pg_dump_uses_only_dedicated_strict_tls_environment(monkeypatch, tmp_path):
+    destination = tmp_path / "database.dump"
+    observed = {}
+
+    def runner(argv, **kwargs):
+        observed["argv"] = argv
+        observed["environment"] = kwargs["env"]
+        destination.write_bytes(b"custom archive")
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr("apps.core.backup.subprocess.run", runner)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://must-not-be-inherited")
+    run_pg_dump(
+        "postgresql://backup:password@direct.neon.tech/ecotrace?sslmode=verify-full",
+        destination,
+    )
+
+    environment = observed["environment"]
+    assert observed["argv"][:2] == ["pg_dump", "--format=custom"]
+    assert environment["PGSSLMODE"] == "verify-full"
+    assert environment["PGSSLROOTCERT"] == "system"
+    assert environment["PGCHANNELBINDING"] == "require"
+    assert "DATABASE_URL" not in environment
