@@ -113,7 +113,14 @@ def _match_expected_newest(newest: str, expected: str) -> None:
 
 def _verify_newest(client, bucket: str, key: str, encryption_key: str, maximum: int) -> None:
     with tempfile.TemporaryDirectory(prefix="ecotrace-retention-verify-") as directory:
-        verify_remote_backup(client, bucket, key, encryption_key, Path(directory), max_bytes=maximum)
+        verify_remote_backup(
+            client,
+            bucket,
+            key,
+            encryption_key,
+            Path(directory) / "verification",
+            max_bytes=maximum,
+        )
 
 
 def _assert_inventory_unchanged(before, after) -> None:

@@ -9,6 +9,7 @@ from django.core.management.base import CommandError
 from apps.core.backup import (
     BackupError,
     BackupProviderError,
+    RetentionObject,
     build_bundle,
     build_manifest,
     decrypt_file,
@@ -41,6 +42,7 @@ from apps.core.management.commands.apply_backup_retention import (
     _match_expected_newest,
     _run_stage as retention_run_stage,
     _validate_expected_newest,
+    _verify_newest,
 )
 from apps.core.management.commands.verify_restored_backup import _local_restore_url
 
@@ -58,6 +60,7 @@ class FakeBackupClient:
     def __init__(self):
         self.objects = {}
         self.put_calls = []
+        self.deleted = []
 
     def head_object(self, *, Bucket, Key):
         if Key not in self.objects:
@@ -77,6 +80,9 @@ class FakeBackupClient:
         except KeyError:
             raise FakeClientError("404")
         return {"Body": __import__("io").BytesIO(payload), "ContentLength": len(payload)}
+
+    def delete_object(self, *, Bucket, Key):
+        self.deleted.append(Key)
 
 
 class FakeMediaClient:
@@ -440,6 +446,51 @@ def test_retention_diagnostics_redact_errors_and_validate_same_run_key():
         "Backup failed: stage=retention_inventory category=provider "
         "code=RETENTION_INVENTORY_FAILED provider_code=AccessDenied."
     )
+
+
+def test_retention_verification_uses_fresh_workspace_and_gates_candidate_deletion(tmp_path):
+    database, media, bundle, encrypted = (
+        tmp_path / name for name in ("database.dump", "media.tar", "bundle.tar", "bundle.tar.enc")
+    )
+    database.write_bytes(b"database")
+    payload = tmp_path / "image.jpg"
+    payload.write_bytes(b"image")
+    import tarfile
+    with tarfile.open(media, "w") as archive:
+        archive.add(payload, arcname=MEDIA_KEY)
+    record = {"key": MEDIA_KEY, "bytes": 5, "sha256": __import__("hashlib").sha256(b"image").hexdigest()}
+    created_at = datetime(2026, 12, 16, tzinfo=UTC)
+    build_bundle(
+        database=database, media=media, media_objects=[record], revision="abcdef0",
+        created_at=created_at, destination=bundle,
+    )
+    encrypt_file(bundle, encrypted, KEY)
+    newest = new_backup_key(created_at=created_at, identifier="abcdef0123456789")
+    client = FakeBackupClient()
+    client.objects[newest] = encrypted.read_bytes()
+
+    # This calls the real download/decrypt/manifest verification helper. Its
+    # workspace must be a fresh child of TemporaryDirectory, not the parent.
+    _verify_newest(client, "backup-bucket", newest, KEY, 1024 * 1024)
+
+    client.objects[newest] = client.objects[newest][:-1] + b"x"
+    with pytest.raises(BackupError):
+        _verify_newest(client, "backup-bucket", newest, KEY, 1024 * 1024)
+    assert client.deleted == []  # failure occurs before any deletion helper is called
+
+    client.objects[newest] = encrypted.read_bytes()
+    _verify_newest(client, "backup-bucket", newest, KEY, 1024 * 1024)
+    inventory = [RetentionObject(newest, created_at, len(client.objects[newest]))]
+    for day in range(1, 21):
+        item_created_at = datetime(2024, 1, day, tzinfo=UTC)
+        key = new_backup_key(created_at=item_created_at, identifier=f"{day:016x}")
+        client.objects[key] = b"old"
+        inventory.append(RetentionObject(key, item_created_at, len(client.objects[key])))
+    plan = plan_retention(inventory)
+    deleted = delete_retention_candidates(client, "backup-bucket", plan.deletion_candidates)
+
+    assert set(deleted) == {item.key for item in plan.deletion_candidates}
+    assert newest not in client.deleted
 
 
 def test_pg_dump_uses_only_dedicated_strict_tls_environment(monkeypatch, tmp_path):
