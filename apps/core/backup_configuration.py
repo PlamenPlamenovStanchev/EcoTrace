@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from django.core.exceptions import ImproperlyConfigured
 
-from apps.core.backup import BackupError
+from apps.core.backup import BackupError, BackupProviderError
 
 
 BACKUP_EXECUTION_VARIABLES = (
@@ -38,6 +38,8 @@ BACKUP_STAGE_CODES = {
     "bundle_creation": "BUNDLE_CREATION_FAILED",
     "encryption": "ENCRYPTION_FAILED",
     "destination_upload": "DESTINATION_UPLOAD_FAILED",
+    "destination_head": "DESTINATION_HEAD_FAILED",
+    "destination_put": "DESTINATION_PUT_FAILED",
     "remote_verification": "REMOTE_VERIFICATION_FAILED",
     "workspace": "WORKSPACE_FAILED",
 }
@@ -51,8 +53,10 @@ def safe_backup_failure_diagnostic(stage: str, error: Exception) -> str:
         raise ValueError("Unknown backup diagnostic stage.") from exc
     category = (
         "configuration" if isinstance(error, ImproperlyConfigured)
+        else "provider" if isinstance(error, BackupProviderError)
         else "operational" if isinstance(error, BackupError)
         else "local_io" if isinstance(error, OSError)
         else "unexpected"
     )
-    return f"Backup failed: stage={stage} category={category} code={code}."
+    provider_code = f" provider_code={error.provider_code}" if isinstance(error, BackupProviderError) else ""
+    return f"Backup failed: stage={stage} category={category} code={code}{provider_code}."

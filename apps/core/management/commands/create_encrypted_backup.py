@@ -14,6 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.core.backup import (
     BackupError,
+    BackupProviderError,
     CHUNK_SIZE,
     DEFAULT_MAX_BACKUP_ARTIFACT_BYTES,
     build_bundle,
@@ -42,6 +43,8 @@ def _run_stage(stage: str, action):
     """Convert operational failures to fixed, non-sensitive diagnostics."""
     try:
         return action()
+    except BackupProviderError as error:
+        raise CommandError(safe_backup_failure_diagnostic(error.stage, error)) from None
     except (BackupError, ImproperlyConfigured, OSError) as error:
         raise CommandError(safe_backup_failure_diagnostic(stage, error)) from None
     except Exception as error:

@@ -41,6 +41,36 @@ class BackupError(RuntimeError):
     """A safe operational failure; provider details must stay out of logs."""
 
 
+class BackupProviderError(BackupError):
+    """A provider failure reduced to a fixed operation and allowlisted code."""
+
+    def __init__(self, stage: str, provider_code: str, message: str = "Backup provider operation failed."):
+        super().__init__(message)
+        self.stage = stage
+        self.provider_code = provider_code
+
+
+_SAFE_R2_ERROR_CODES = frozenset({
+    "AccessDenied", "NoSuchBucket", "SignatureDoesNotMatch", "InvalidAccessKeyId",
+    "InvalidRequest", "BadDigest", "PreconditionFailed",
+})
+_SAFE_R2_HTTP_STATUSES = frozenset({400, 403, 404, 409, 411, 412})
+
+
+def _safe_r2_provider_code(error: Exception) -> str:
+    """Extract only a small, non-sensitive R2 error classification."""
+    response = getattr(error, "response", None)
+    if not isinstance(response, dict):
+        return "UNKNOWN"
+    code = str(response.get("Error", {}).get("Code", ""))
+    if code in _SAFE_R2_ERROR_CODES:
+        return code
+    status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    if status in _SAFE_R2_HTTP_STATUSES:
+        return f"HTTP_{status}"
+    return "UNKNOWN"
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -330,7 +360,24 @@ def make_r2_client(*, endpoint_url: str, access_key_id: str, secret_access_key: 
         from botocore.config import Config
     except ImportError as error:
         raise ImproperlyConfigured("Backup R2 access requires boto3.") from error
-    return boto3.client("s3", endpoint_url=endpoint_url, aws_access_key_id=access_key_id, aws_secret_access_key=secret_access_key, region_name=region_name, config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=30, retries={"max_attempts": 3, "mode": "standard"}, s3={"addressing_style": "path"}))
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key,
+        region_name=region_name,
+        config=Config(
+            signature_version="s3v4",
+            connect_timeout=5,
+            read_timeout=30,
+            retries={"max_attempts": 3, "mode": "standard"},
+            s3={"addressing_style": "path"},
+            # R2 does not support optional PutObject checksum-algorithm
+            # headers. Integrity is enforced by local SHA-256 and AES-GCM.
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
 
 
 def snapshot_media(client, bucket: str, destination: Path, *, max_objects: int = 10_000,
@@ -408,10 +455,11 @@ def upload_encrypted_backup(client, bucket: str, key: str, artifact: Path) -> No
             client.head_object(Bucket=bucket, Key=key)
         except Exception as error:
             if not _is_missing_object(error):
-                raise
+                raise BackupProviderError("destination_head", _safe_r2_provider_code(error)) from None
         else:
             raise BackupError("Backup identifier already exists.")
         with artifact.open("rb") as payload:
+            payload.seek(0)
             client.put_object(
                 Bucket=bucket,
                 Key=key,
@@ -424,8 +472,10 @@ def upload_encrypted_backup(client, bucket: str, key: str, artifact: Path) -> No
         raise
     except Exception as error:
         if _is_collision(error):
-            raise BackupError("Backup identifier already exists.") from None
-        raise BackupError("Encrypted backup upload failed.") from error
+            raise BackupProviderError(
+                "destination_put", "PreconditionFailed", "Backup identifier already exists.",
+            ) from None
+        raise BackupProviderError("destination_put", _safe_r2_provider_code(error)) from None
 
 
 def download_backup(client, bucket: str, key: str, destination: Path, *, max_bytes: int | None = None) -> None:

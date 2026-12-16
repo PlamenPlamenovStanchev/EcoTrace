@@ -1,11 +1,14 @@
 from datetime import UTC, datetime
 from pathlib import Path
+import sys
+import types
 
 import pytest
 from django.core.management.base import CommandError
 
 from apps.core.backup import (
     BackupError,
+    BackupProviderError,
     build_bundle,
     build_manifest,
     decrypt_file,
@@ -14,6 +17,7 @@ from apps.core.backup import (
     encrypt_file,
     new_backup_key,
     list_backup_inventory,
+    make_r2_client,
     plan_retention,
     preflight_pg_tools,
     run_pg_dump,
@@ -55,6 +59,7 @@ class FakeBackupClient:
     def put_object(self, **kwargs):
         if kwargs["Key"] in self.objects:
             raise FakeClientError("PreconditionFailed")
+        kwargs["stream_position"] = kwargs["Body"].tell()
         self.put_calls.append(kwargs)
         self.objects[kwargs["Key"]] = kwargs["Body"].read()
 
@@ -165,6 +170,8 @@ def test_uploaded_encrypted_backup_is_downloaded_and_verified_before_success(tmp
     manifest = verify_uploaded_backup(client, "backup-bucket", key, encrypted, KEY, tmp_path / "verify")
 
     assert client.put_calls[0]["IfNoneMatch"] == "*"
+    assert client.put_calls[0]["ContentLength"] == encrypted.stat().st_size
+    assert client.put_calls[0]["stream_position"] == 0
     assert client.objects[key] != bundle.read_bytes()
     assert manifest["database"]["sha256"] == __import__("hashlib").sha256(b"database").hexdigest()
 
@@ -185,6 +192,54 @@ def test_backup_collision_and_partial_media_download_fail_without_overwrite(tmp_
 
     with pytest.raises(BackupError, match="changed"):
         snapshot_media(FakeMediaClient(), "media-bucket", tmp_path / "media.tar")
+
+
+def test_destination_head_and_put_failures_have_safe_distinct_provider_codes(tmp_path):
+    artifact = tmp_path / "artifact.tar.enc"
+    artifact.write_bytes(b"ECOTRACE-BACKUP-V1\0encrypted")
+    key = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
+
+    class DeniedHeadClient:
+        def head_object(self, **kwargs):
+            raise FakeClientError("AccessDenied")
+
+    with pytest.raises(BackupProviderError) as head_error:
+        upload_encrypted_backup(DeniedHeadClient(), "backup-bucket", key, artifact)
+    assert (head_error.value.stage, head_error.value.provider_code) == ("destination_head", "AccessDenied")
+
+    class BadDigestPutClient:
+        def head_object(self, **kwargs):
+            raise FakeClientError("404")
+
+        def put_object(self, **kwargs):
+            raise FakeClientError("BadDigest")
+
+    with pytest.raises(BackupProviderError) as put_error:
+        upload_encrypted_backup(BadDigestPutClient(), "backup-bucket", key, artifact)
+    assert (put_error.value.stage, put_error.value.provider_code) == ("destination_put", "BadDigest")
+
+
+def test_r2_client_disables_optional_checksum_headers(monkeypatch):
+    captured = {}
+
+    class FakeConfig:
+        def __init__(self, **kwargs):
+            captured["config"] = kwargs
+
+    fake_boto3 = types.SimpleNamespace(client=lambda *args, **kwargs: captured.setdefault("client", kwargs))
+    monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
+    monkeypatch.setitem(sys.modules, "botocore.config", types.SimpleNamespace(Config=FakeConfig))
+
+    make_r2_client(
+        endpoint_url="https://account.r2.cloudflarestorage.com",
+        access_key_id="synthetic",
+        secret_access_key="synthetic",
+    )
+
+    assert captured["config"]["signature_version"] == "s3v4"
+    assert captured["config"]["s3"] == {"addressing_style": "path"}
+    assert captured["config"]["request_checksum_calculation"] == "when_required"
+    assert captured["config"]["response_checksum_validation"] == "when_required"
 
 
 def test_backup_download_rejects_missing_or_truncated_artifacts(tmp_path):
