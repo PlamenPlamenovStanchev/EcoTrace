@@ -145,6 +145,22 @@ configure_production_celery(globals(), env)
 
 R2_ENABLED = env.bool('R2_ENABLED', default=False)
 
+# An enabled feature still requires explicit runtime configuration before any
+# external call can be made.  Defaults keep the production application fully
+# independent of OpenRouter and a local ChromaDB installation.
+INTELLIGENCE_ENABLED = env.bool('INTELLIGENCE_ENABLED', default=False)
+INTELLIGENCE_KNOWLEDGE_BASE_PATH = env.path(
+    'INTELLIGENCE_KNOWLEDGE_BASE_PATH',
+    default=BASE_DIR / 'var' / 'intelligence' / 'knowledge-base',
+)
+INTELLIGENCE_OPENROUTER_MODEL = env.str('INTELLIGENCE_OPENROUTER_MODEL', default='').strip()
+INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS = env.int(
+    'INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS', default=10
+)
+INTELLIGENCE_OPENROUTER_MAX_TOKENS = env.int('INTELLIGENCE_OPENROUTER_MAX_TOKENS', default=400)
+INTELLIGENCE_MAX_STEPS = env.int('INTELLIGENCE_MAX_STEPS', default=12)
+INTELLIGENCE_MAX_TOOL_CALLS = env.int('INTELLIGENCE_MAX_TOOL_CALLS', default=8)
+
 
 def _r2_storage_options():
     required = {

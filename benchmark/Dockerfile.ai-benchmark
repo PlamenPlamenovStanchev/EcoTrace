@@ -1,0 +1,11 @@
+FROM python:3.13-slim
+WORKDIR /workspace
+COPY requirements.txt benchmark/requirements-ai-benchmark.txt ./
+ARG INSTALL_AI=true
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt && if [ "$INSTALL_AI" = "true" ]; then pip install --no-cache-dir --only-binary=:all: -r requirements-ai-benchmark.txt; fi
+COPY apps ./apps
+COPY config ./config
+COPY benchmark ./benchmark/
+ENV PYTHONPATH=/workspace
+ENTRYPOINT ["python"]
+CMD ["benchmark/benchmark.py"]

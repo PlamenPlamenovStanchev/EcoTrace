@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'apps.engagement.apps.EngagementConfig',
     'apps.notifications.apps.NotificationsConfig',
     'apps.api.apps.ApiConfig',
+    'apps.intelligence.apps.IntelligenceConfig',
 ]
 
 # API endpoints use the existing session and CSRF protection. Public API
@@ -211,6 +212,16 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = False
 CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': 300}
 CELERY_RESULT_EXPIRES = 300
 CELERY_PROCESSING_DISPATCH_ENABLED = False
+
+# Intelligence is deliberately opt-in.  The foundation imports no model,
+# retrieval, or network clients during Django startup.
+INTELLIGENCE_ENABLED = False
+INTELLIGENCE_KNOWLEDGE_BASE_PATH = BASE_DIR / 'var' / 'intelligence' / 'knowledge-base'
+INTELLIGENCE_OPENROUTER_MODEL = ''
+INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS = 10
+INTELLIGENCE_OPENROUTER_MAX_TOKENS = 400
+INTELLIGENCE_MAX_STEPS = 12
+INTELLIGENCE_MAX_TOOL_CALLS = 8
 
 
 # Email

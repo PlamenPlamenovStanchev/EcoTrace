@@ -1,0 +1,16 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    networks: [benchmark]
+  worker:
+    image: ecotrace-ai-benchmark
+    working_dir: /workspace
+    command: ["-m", "celery", "-A", "benchmark.worker_app", "worker", "--loglevel=INFO", "--queues=ecotrace", "--concurrency=1", "--pool=prefork", "--hostname=ecotrace-worker@%h"]
+    environment:
+      LANGGRAPH_STRICT_MSGPACK: "true"
+    depends_on: [redis]
+    networks: [benchmark]
+    mem_limit: 400m
+networks:
+  benchmark:
+    internal: true

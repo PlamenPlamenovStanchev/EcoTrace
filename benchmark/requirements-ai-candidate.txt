@@ -1,0 +1,3 @@
+# Candidate direct pins only. Generate a full transitive lock in the isolated image.
+langgraph==1.3.2
+langchain-core==1.9.2
