@@ -74,6 +74,15 @@ def configure_production_celery(settings, env) -> None:
             'CELERY_BROKER_POOL_LIMIT': 1,
             'CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP': True,
             'CELERY_BROKER_CONNECTION_MAX_RETRIES': 3,
+            # Kombu's Redis transport otherwise reissues an empty-queue BRPOP
+            # every second.  Redis wakes BRPOP immediately for a new task, so
+            # this limits idle command consumption without delaying normal
+            # dispatch.  Its 10-second timeout keeps stale-connection recovery
+            # close to Kombu's 51-second default health-detection window.
+            'CELERY_BROKER_TRANSPORT_OPTIONS': {
+                'visibility_timeout': 300,
+                'polling_interval': 10,
+            },
             'CELERY_WORKER_PREFETCH_MULTIPLIER': 1,
             'CELERY_WORKER_ENABLE_REMOTE_CONTROL': False,
             'CELERY_WORKER_SEND_TASK_EVENTS': False,

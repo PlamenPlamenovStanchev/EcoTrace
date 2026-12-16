@@ -58,6 +58,10 @@ def test_enabled_production_dispatch_uses_verified_upstash_tls_and_resource_limi
         'ssl_check_hostname': True,
     }
     assert settings['CELERY_BROKER_POOL_LIMIT'] == 1
+    assert settings['CELERY_BROKER_TRANSPORT_OPTIONS'] == {
+        'visibility_timeout': 300,
+        'polling_interval': 10,
+    }
     assert settings['CELERY_WORKER_PREFETCH_MULTIPLIER'] == 1
     assert settings['CELERY_WORKER_ENABLE_REMOTE_CONTROL'] is False
     assert settings['CELERY_RESULT_BACKEND'] is None
@@ -65,8 +69,10 @@ def test_enabled_production_dispatch_uses_verified_upstash_tls_and_resource_limi
     connection = Connection(
         settings['CELERY_BROKER_URL'],
         ssl=settings['CELERY_BROKER_USE_SSL'],
+        transport_options=settings['CELERY_BROKER_TRANSPORT_OPTIONS'],
     )
     assert connection.ssl == settings['CELERY_BROKER_USE_SSL']
+    assert connection.transport.brpop_timeout == 10
 
 
 def test_canonical_broker_url_secures_celery_read_write_and_clone_connections():
