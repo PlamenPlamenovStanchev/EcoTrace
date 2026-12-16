@@ -23,6 +23,10 @@ from apps.core.backup import (
     validate_tar_archive,
     verify_uploaded_backup,
 )
+from apps.core.backup_configuration import (
+    BACKUP_EXECUTION_VARIABLES,
+    missing_backup_execution_variables,
+)
 
 
 KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="  # 32 synthetic zero bytes
@@ -257,3 +261,25 @@ def test_backup_workflow_is_manual_serialized_and_gates_retention_on_same_run_ke
     assert "BACKUP_RETENTION_DELETE_ENABLED == 'true'" in workflow
     assert "BACKUP_RETENTION_R2_ACCESS_KEY_ID" in workflow
     assert "--expected-newest=\"${{ steps.backup.outputs.backup_key }}\"" in workflow
+
+
+def test_backup_settings_cannot_initialize_the_application_database():
+    backup_settings = Path("config/settings/backup.py").read_text(encoding="utf-8")
+    workflow = Path(".github/workflows/backup.yml").read_text(encoding="utf-8")
+
+    assert "from .production import" not in backup_settings
+    assert '"NAME": ":memory:"' in backup_settings
+    assert "config.settings.backup" in workflow
+    assert "PRODUCTION_DATABASE_URL" not in workflow
+    assert "secrets.PRODUCTION_" not in workflow
+
+
+def test_backup_configuration_diagnostics_return_missing_names_only():
+    environment = {name: "configured" for name in BACKUP_EXECUTION_VARIABLES}
+    environment["BACKUP_ENCRYPTION_KEY"] = ""
+    environment["BACKUP_R2_SECRET_ACCESS_KEY"] = "  "
+
+    assert missing_backup_execution_variables(environment) == (
+        "BACKUP_ENCRYPTION_KEY",
+        "BACKUP_R2_SECRET_ACCESS_KEY",
+    )

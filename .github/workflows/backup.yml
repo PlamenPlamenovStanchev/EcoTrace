@@ -57,13 +57,6 @@ jobs:
           pg_restore --version
       - name: Backup configuration preflight
         env:
-          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
-          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
-          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-          GOOGLE_OAUTH_ENABLED: "False"
-          R2_ENABLED: "False"
-          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           MEDIA_BACKUP_R2_ENDPOINT_URL: ${{ secrets.MEDIA_BACKUP_R2_ENDPOINT_URL }}
@@ -77,17 +70,10 @@ jobs:
           BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           BACKUP_R2_REGION: "auto"
         run: >-
-          python -c "import os; required=('SECRET_KEY','ALLOWED_HOSTS','CSRF_TRUSTED_ORIGINS','DATABASE_URL','BACKUP_DATABASE_URL','BACKUP_ENCRYPTION_KEY','MEDIA_BACKUP_R2_ENDPOINT_URL','MEDIA_BACKUP_R2_BUCKET_NAME','MEDIA_BACKUP_R2_ACCESS_KEY_ID','MEDIA_BACKUP_R2_SECRET_ACCESS_KEY','BACKUP_R2_ENDPOINT_URL','BACKUP_R2_BUCKET_NAME','BACKUP_R2_ACCESS_KEY_ID','BACKUP_R2_SECRET_ACCESS_KEY'); assert all(os.environ.get(name) for name in required); print('Backup configuration presence preflight passed.')"
+          python -c "import os; from apps.core.backup_configuration import missing_backup_execution_variables; missing = missing_backup_execution_variables(os.environ); print('Backup configuration missing: ' + ', '.join(missing) if missing else 'Backup configuration presence preflight passed.'); raise SystemExit(bool(missing))"
       - name: Create and verify encrypted backup
         id: backup
         env:
-          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
-          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
-          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-          GOOGLE_OAUTH_ENABLED: "False"
-          R2_ENABLED: "False"
-          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           MEDIA_BACKUP_R2_ENDPOINT_URL: ${{ secrets.MEDIA_BACKUP_R2_ENDPOINT_URL }}
@@ -102,7 +88,7 @@ jobs:
           BACKUP_R2_REGION: "auto"
         run: |
           set -euo pipefail
-          result="$(python manage.py create_encrypted_backup --settings=config.settings.production --revision="${GITHUB_SHA}")"
+          result="$(python manage.py create_encrypted_backup --settings=config.settings.backup --revision="${GITHUB_SHA}")"
           printf '%s\n' "$result"
           backup_key="$(printf '%s\n' "$result" | sed -n 's/^Encrypted backup verified: \(ecotrace-backups\/[^ ]*\).*/\1/p')"
           test -n "$backup_key"
@@ -110,13 +96,6 @@ jobs:
       - name: Apply retention after same-run verification
         if: ${{ inputs.confirm_retention == 'DELETE' && vars.BACKUP_RETENTION_DELETE_ENABLED == 'true' }}
         env:
-          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
-          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
-          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-          GOOGLE_OAUTH_ENABLED: "False"
-          R2_ENABLED: "False"
-          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           BACKUP_R2_ENDPOINT_URL: ${{ secrets.BACKUP_RETENTION_R2_ENDPOINT_URL }}
           BACKUP_R2_BUCKET_NAME: ${{ secrets.BACKUP_RETENTION_R2_BUCKET_NAME }}
@@ -125,6 +104,6 @@ jobs:
           BACKUP_R2_REGION: "auto"
         run: >-
           python manage.py apply_backup_retention
-          --settings=config.settings.production
+          --settings=config.settings.backup
           --delete
           --expected-newest="${{ steps.backup.outputs.backup_key }}"
