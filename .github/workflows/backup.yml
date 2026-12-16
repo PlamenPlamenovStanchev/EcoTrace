@@ -7,6 +7,11 @@ on:
         description: "Type BACKUP to run the owner-approved production backup"
         required: true
         type: string
+      confirm_retention:
+        description: "Type DELETE only after isolated restore acceptance; otherwise leave blank"
+        required: false
+        default: ""
+        type: string
 
 # Intended schedule after restore rehearsal and explicit owner approval: 03:00
 # Europe/Sofia. GitHub cron is UTC and does not follow DST, so keep schedule
@@ -38,12 +43,88 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install locked dependencies
         run: python -m pip install -r requirements.txt
-      - name: Backup safety preflight
+      - name: Install PostgreSQL 18 client tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes ca-certificates curl gnupg
+          . /etc/os-release
+          curl --fail --show-error --silent https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes --output /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-18
+          pg_dump --version
+          pg_restore --version
+      - name: Backup configuration preflight
         env:
+          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
+          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
+          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          GOOGLE_OAUTH_ENABLED: "False"
+          R2_ENABLED: "False"
+          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          MEDIA_BACKUP_R2_ENDPOINT_URL: ${{ secrets.MEDIA_BACKUP_R2_ENDPOINT_URL }}
+          MEDIA_BACKUP_R2_BUCKET_NAME: ${{ secrets.MEDIA_BACKUP_R2_BUCKET_NAME }}
+          MEDIA_BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_BACKUP_R2_ACCESS_KEY_ID }}
+          MEDIA_BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_BACKUP_R2_SECRET_ACCESS_KEY }}
+          MEDIA_BACKUP_R2_REGION: "auto"
+          BACKUP_R2_ENDPOINT_URL: ${{ secrets.BACKUP_R2_ENDPOINT_URL }}
+          BACKUP_R2_BUCKET_NAME: ${{ secrets.BACKUP_R2_BUCKET_NAME }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          BACKUP_R2_REGION: "auto"
         run: >-
-          python -c "import os; assert os.environ.get('BACKUP_DATABASE_URL'); assert os.environ.get('BACKUP_ENCRYPTION_KEY'); print('Backup secret presence preflight passed.')"
-      # The execution command remains deliberately absent until an owner has
-      # supplied separate least-privilege R2 credentials and passed an isolated
-      # restore rehearsal. No unencrypted artifact is uploaded to GitHub.
+          python -c "import os; required=('SECRET_KEY','ALLOWED_HOSTS','CSRF_TRUSTED_ORIGINS','DATABASE_URL','BACKUP_DATABASE_URL','BACKUP_ENCRYPTION_KEY','MEDIA_BACKUP_R2_ENDPOINT_URL','MEDIA_BACKUP_R2_BUCKET_NAME','MEDIA_BACKUP_R2_ACCESS_KEY_ID','MEDIA_BACKUP_R2_SECRET_ACCESS_KEY','BACKUP_R2_ENDPOINT_URL','BACKUP_R2_BUCKET_NAME','BACKUP_R2_ACCESS_KEY_ID','BACKUP_R2_SECRET_ACCESS_KEY'); assert all(os.environ.get(name) for name in required); print('Backup configuration presence preflight passed.')"
+      - name: Create and verify encrypted backup
+        id: backup
+        env:
+          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
+          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
+          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          GOOGLE_OAUTH_ENABLED: "False"
+          R2_ENABLED: "False"
+          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          MEDIA_BACKUP_R2_ENDPOINT_URL: ${{ secrets.MEDIA_BACKUP_R2_ENDPOINT_URL }}
+          MEDIA_BACKUP_R2_BUCKET_NAME: ${{ secrets.MEDIA_BACKUP_R2_BUCKET_NAME }}
+          MEDIA_BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_BACKUP_R2_ACCESS_KEY_ID }}
+          MEDIA_BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_BACKUP_R2_SECRET_ACCESS_KEY }}
+          MEDIA_BACKUP_R2_REGION: "auto"
+          BACKUP_R2_ENDPOINT_URL: ${{ secrets.BACKUP_R2_ENDPOINT_URL }}
+          BACKUP_R2_BUCKET_NAME: ${{ secrets.BACKUP_R2_BUCKET_NAME }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          BACKUP_R2_REGION: "auto"
+        run: |
+          set -euo pipefail
+          result="$(python manage.py create_encrypted_backup --settings=config.settings.production --revision="${GITHUB_SHA}")"
+          printf '%s\n' "$result"
+          backup_key="$(printf '%s\n' "$result" | sed -n 's/^Encrypted backup verified: \(ecotrace-backups\/[^ ]*\).*/\1/p')"
+          test -n "$backup_key"
+          printf 'backup_key=%s\n' "$backup_key" >> "$GITHUB_OUTPUT"
+      - name: Apply retention after same-run verification
+        if: ${{ inputs.confirm_retention == 'DELETE' && vars.BACKUP_RETENTION_DELETE_ENABLED == 'true' }}
+        env:
+          SECRET_KEY: ${{ secrets.PRODUCTION_DJANGO_SECRET_KEY }}
+          ALLOWED_HOSTS: ${{ secrets.PRODUCTION_ALLOWED_HOSTS }}
+          CSRF_TRUSTED_ORIGINS: ${{ secrets.PRODUCTION_CSRF_TRUSTED_ORIGINS }}
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          GOOGLE_OAUTH_ENABLED: "False"
+          R2_ENABLED: "False"
+          CELERY_PROCESSING_DISPATCH_ENABLED: "False"
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_R2_ENDPOINT_URL: ${{ secrets.BACKUP_RETENTION_R2_ENDPOINT_URL }}
+          BACKUP_R2_BUCKET_NAME: ${{ secrets.BACKUP_RETENTION_R2_BUCKET_NAME }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_RETENTION_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_RETENTION_R2_SECRET_ACCESS_KEY }}
+          BACKUP_R2_REGION: "auto"
+        run: >-
+          python manage.py apply_backup_retention
+          --settings=config.settings.production
+          --delete
+          --expected-newest="${{ steps.backup.outputs.backup_key }}"

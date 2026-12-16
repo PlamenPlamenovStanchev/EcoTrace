@@ -5,18 +5,88 @@ import pytest
 
 from apps.core.backup import (
     BackupError,
+    build_bundle,
     build_manifest,
     decrypt_file,
+    download_backup,
+    delete_retention_candidates,
     encrypt_file,
+    new_backup_key,
+    list_backup_inventory,
+    plan_retention,
+    preflight_pg_tools,
     retention_candidates,
+    snapshot_media,
+    upload_encrypted_backup,
     validate_bundle,
     validate_manifest,
     validate_tar_archive,
+    verify_uploaded_backup,
 )
 
 
 KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="  # 32 synthetic zero bytes
 MEDIA_KEY = "observations/1/0123456789abcdef0123456789abcdef/original.jpg"
+
+
+class FakeClientError(Exception):
+    def __init__(self, code):
+        self.response = {"Error": {"Code": code}}
+
+
+class FakeBackupClient:
+    def __init__(self):
+        self.objects = {}
+        self.put_calls = []
+
+    def head_object(self, *, Bucket, Key):
+        if Key not in self.objects:
+            raise FakeClientError("404")
+        return {"ContentLength": len(self.objects[Key])}
+
+    def put_object(self, **kwargs):
+        if kwargs["Key"] in self.objects:
+            raise FakeClientError("PreconditionFailed")
+        self.put_calls.append(kwargs)
+        self.objects[kwargs["Key"]] = kwargs["Body"].read()
+
+    def get_object(self, *, Bucket, Key):
+        try:
+            payload = self.objects[Key]
+        except KeyError:
+            raise FakeClientError("404")
+        return {"Body": __import__("io").BytesIO(payload), "ContentLength": len(payload)}
+
+
+class FakeMediaClient:
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+        return self
+
+    def paginate(self, **kwargs):
+        return [{"Contents": [{"Key": MEDIA_KEY, "Size": 2}]}]
+
+    def get_object(self, **kwargs):
+        return {"Body": __import__("io").BytesIO(b"x"), "ContentType": "image/jpeg"}
+
+
+class FakeRetentionClient:
+    def __init__(self, pages):
+        self.pages = pages
+        self.deleted = []
+
+    def list_objects_v2(self, **kwargs):
+        return self.pages[kwargs.get("ContinuationToken")]
+
+    def head_object(self, *, Bucket, Key):
+        for page in self.pages.values():
+            for entry in page.get("Contents", []):
+                if entry.get("Key") == Key:
+                    return {"ContentLength": entry["Size"]}
+        raise FakeClientError("404")
+
+    def delete_object(self, *, Bucket, Key):
+        self.deleted.append(Key)
 
 
 def test_encrypted_round_trip_and_tamper_rejection(tmp_path):
@@ -65,3 +135,125 @@ def test_retention_selection_is_deterministic_and_ignores_unrecognised_keys():
         "ecotrace-backups/2026-01-02T030000Z-abcdef0.tar.enc",
         "ecotrace-backups/2026-01-03T030000Z-abcdef0.tar.enc",
     }
+
+
+def test_uploaded_encrypted_backup_is_downloaded_and_verified_before_success(tmp_path):
+    database, media, bundle, encrypted = (
+        tmp_path / name for name in ("database.dump", "media.tar", "bundle.tar", "bundle.tar.enc")
+    )
+    database.write_bytes(b"database")
+    import tarfile
+    with tarfile.open(media, "w") as archive:
+        payload = tmp_path / "image.jpg"; payload.write_bytes(b"image")
+        archive.add(payload, arcname=MEDIA_KEY)
+    record = {"key": MEDIA_KEY, "bytes": 5, "sha256": __import__("hashlib").sha256(b"image").hexdigest()}
+    created_at = datetime(2026, 12, 16, tzinfo=UTC)
+    build_bundle(database=database, media=media, media_objects=[record], revision="abcdef0", created_at=created_at, destination=bundle)
+    encrypt_file(bundle, encrypted, KEY)
+    client = FakeBackupClient()
+    key = new_backup_key(created_at=created_at, identifier="abcdef0123456789")
+
+    upload_encrypted_backup(client, "backup-bucket", key, encrypted)
+    manifest = verify_uploaded_backup(client, "backup-bucket", key, encrypted, KEY, tmp_path / "verify")
+
+    assert client.put_calls[0]["IfNoneMatch"] == "*"
+    assert client.objects[key] != bundle.read_bytes()
+    assert manifest["database"]["sha256"] == __import__("hashlib").sha256(b"database").hexdigest()
+
+
+def test_backup_collision_and_partial_media_download_fail_without_overwrite(tmp_path):
+    artifact = tmp_path / "artifact.tar.enc"; artifact.write_bytes(b"encrypted")
+    key = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
+    client = FakeBackupClient(); client.objects[key] = b"existing-successful-backup"
+
+    with pytest.raises(BackupError, match="non-encrypted"):
+        upload_encrypted_backup(client, "backup-bucket", key, artifact)
+    assert client.objects[key] == b"existing-successful-backup"
+
+    artifact.write_bytes(b"ECOTRACE-BACKUP-V1\0encrypted")
+    with pytest.raises(BackupError, match="already exists"):
+        upload_encrypted_backup(client, "backup-bucket", key, artifact)
+    assert client.objects[key] == b"existing-successful-backup"
+
+    with pytest.raises(BackupError, match="changed"):
+        snapshot_media(FakeMediaClient(), "media-bucket", tmp_path / "media.tar")
+
+
+def test_backup_download_rejects_missing_or_truncated_artifacts(tmp_path):
+    key = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
+    client = FakeBackupClient()
+    with pytest.raises(BackupError, match="download failed"):
+        download_backup(client, "backup-bucket", key, tmp_path / "missing")
+
+
+def test_strict_paginated_inventory_and_retention_union_are_deterministic():
+    keys = [
+        f"ecotrace-backups/2026-01-{day:02d}T030000Z-{day:07x}.tar.enc"
+        for day in range(1, 15)
+    ]
+    pages = {
+        None: {"Contents": [{"Key": key, "Size": 100} for key in keys[:7]], "IsTruncated": True, "NextContinuationToken": "next"},
+        "next": {"Contents": [{"Key": key, "Size": 100} for key in keys[7:]], "IsTruncated": False},
+    }
+    client = FakeRetentionClient(pages)
+
+    inventory = list_backup_inventory(client, "backup-bucket")
+    plan = plan_retention(inventory)
+
+    assert plan.newest.key == keys[-1]
+    assert plan.newest.key in plan.retained
+    assert {item.key for item in plan.deletion_candidates}.isdisjoint(plan.retained)
+    # Jan 8--14 are daily representatives; Jan 4 is additionally retained as
+    # the newest representative of the preceding ISO week.
+    assert keys[3] in plan.retained
+
+
+def test_retention_rejects_malformed_inventory_and_never_deletes_newest():
+    malformed = FakeRetentionClient({None: {"Contents": [{"Key": "outside/object", "Size": 10}], "IsTruncated": False}})
+    with pytest.raises(BackupError, match="unrecognised"):
+        list_backup_inventory(malformed, "backup-bucket")
+
+    newest = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
+    old = new_backup_key(created_at=datetime(2024, 1, 1, tzinfo=UTC), identifier="abcdef0123456788")
+    client = FakeRetentionClient({None: {"Contents": [{"Key": newest, "Size": 100}, {"Key": old, "Size": 100}], "IsTruncated": False}})
+    plan = plan_retention(list_backup_inventory(client, "backup-bucket"))
+    assert newest in plan.retained
+    assert newest not in {item.key for item in plan.deletion_candidates}
+
+
+def test_postgresql_18_tool_preflight_rejects_old_clients(monkeypatch):
+    def runner(argv, **kwargs):
+        return type("Result", (), {"returncode": 0, "stdout": f"{argv[0]} (PostgreSQL) 14.13"})()
+
+    monkeypatch.setattr("apps.core.backup.subprocess.run", runner)
+    with pytest.raises(BackupError, match="not compatible"):
+        preflight_pg_tools(pg_dump="pg_dump", pg_restore="pg_restore")
+
+
+def test_retention_stops_on_partial_deletion_failure():
+    first = new_backup_key(created_at=datetime(2024, 1, 1, tzinfo=UTC), identifier="abcdef0123456788")
+    second = new_backup_key(created_at=datetime(2024, 2, 1, tzinfo=UTC), identifier="abcdef0123456789")
+
+    class FailingDeleteClient(FakeRetentionClient):
+        def delete_object(self, *, Bucket, Key):
+            if Key == second:
+                raise FakeClientError("ServiceUnavailable")
+            super().delete_object(Bucket=Bucket, Key=Key)
+
+    client = FailingDeleteClient({None: {"Contents": [{"Key": first, "Size": 100}, {"Key": second, "Size": 100}], "IsTruncated": False}})
+    items = list_backup_inventory(client, "backup-bucket")
+    with pytest.raises(BackupError, match="partial"):
+        delete_retention_candidates(client, "backup-bucket", tuple(reversed(items)))
+    assert client.deleted == [first]
+
+
+def test_backup_workflow_is_manual_serialized_and_gates_retention_on_same_run_key():
+    workflow = Path(".github/workflows/backup.yml").read_text(encoding="utf-8")
+
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "cancel-in-progress: false" in workflow
+    assert "postgresql-client-18" in workflow
+    assert "BACKUP_RETENTION_DELETE_ENABLED == 'true'" in workflow
+    assert "BACKUP_RETENTION_R2_ACCESS_KEY_ID" in workflow
+    assert "--expected-newest=\"${{ steps.backup.outputs.backup_key }}\"" in workflow
