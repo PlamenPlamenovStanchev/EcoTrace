@@ -18,6 +18,7 @@ from apps.core.backup import (
     new_backup_key,
     list_backup_inventory,
     make_r2_client,
+    materialize_verified_restore,
     plan_retention,
     preflight_pg_tools,
     run_pg_dump,
@@ -27,6 +28,7 @@ from apps.core.backup import (
     validate_bundle,
     validate_manifest,
     validate_tar_archive,
+    verify_materialized_media,
     verify_uploaded_backup,
 )
 from apps.core.backup_configuration import (
@@ -35,6 +37,7 @@ from apps.core.backup_configuration import (
     safe_backup_failure_diagnostic,
 )
 from apps.core.management.commands.create_encrypted_backup import _run_stage
+from apps.core.management.commands.verify_restored_backup import _local_restore_url
 
 
 KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="  # 32 synthetic zero bytes
@@ -242,6 +245,42 @@ def test_r2_client_disables_optional_checksum_headers(monkeypatch):
     assert captured["config"]["response_checksum_validation"] == "when_required"
 
 
+def test_verified_restore_workspace_is_atomic_and_rechecks_media(tmp_path):
+    database, media, bundle, encrypted = (
+        tmp_path / name for name in ("database.dump", "media.tar", "bundle.tar", "bundle.tar.enc")
+    )
+    database.write_bytes(b"database")
+    payload = tmp_path / "image.jpg"
+    payload.write_bytes(b"image")
+    import tarfile
+    with tarfile.open(media, "w") as archive:
+        archive.add(payload, arcname=MEDIA_KEY)
+    record = {"key": MEDIA_KEY, "bytes": 5, "sha256": __import__("hashlib").sha256(b"image").hexdigest()}
+    build_bundle(
+        database=database, media=media, media_objects=[record], revision="abcdef0",
+        created_at=datetime(2026, 12, 16, tzinfo=UTC), destination=bundle,
+    )
+    encrypt_file(bundle, encrypted, KEY)
+
+    workspace = tmp_path / "restore-workspace"
+    materialize_verified_restore(encrypted, KEY, workspace)
+    manifest, count, media_bytes = verify_materialized_media(workspace)
+
+    assert manifest["media"]["object_count"] == 1
+    assert (count, media_bytes) == (1, 5)
+    assert (workspace / "database.dump").read_bytes() == b"database"
+    with pytest.raises(BackupError, match="safe"):
+        materialize_verified_restore(encrypted, KEY, workspace)
+
+
+def test_restore_database_url_is_loopback_and_disposable_only():
+    assert _local_restore_url("postgresql://restore@127.0.0.1:55432/ecotrace_restore")
+    with pytest.raises(CommandError):
+        _local_restore_url("postgresql://restore@production.example/ecotrace_restore")
+    with pytest.raises(CommandError):
+        _local_restore_url("postgresql://restore@127.0.0.1/other_database")
+
+
 def test_backup_download_rejects_missing_or_truncated_artifacts(tmp_path):
     key = new_backup_key(created_at=datetime(2026, 12, 16, tzinfo=UTC), identifier="abcdef0123456789")
     client = FakeBackupClient()
@@ -310,15 +349,23 @@ def test_retention_stops_on_partial_deletion_failure():
     assert client.deleted == [first]
 
 
-def test_backup_workflow_is_manual_serialized_and_gates_retention_on_same_run_key():
+def test_backup_workflow_supports_protected_manual_and_scheduled_runs():
     workflow = Path(".github/workflows/backup.yml").read_text(encoding="utf-8")
 
     assert "workflow_dispatch:" in workflow
-    assert "schedule:" not in workflow
+    assert "schedule:" in workflow
+    assert "cron: '0 3 * * *'" in workflow
+    assert "timezone: 'Europe/Sofia'" in workflow
+    assert "github.ref == 'refs/heads/main'" in workflow
+    assert "github.event_name == 'schedule' || inputs.confirm_backup == 'BACKUP'" in workflow
     assert "cancel-in-progress: false" in workflow
+    assert "environment: production-backup" in workflow
     assert "postgresql-client-18" in workflow
     assert "BACKUP_RETENTION_DELETE_ENABLED == 'true'" in workflow
     assert "BACKUP_RETENTION_R2_ACCESS_KEY_ID" in workflow
+    assert "steps.backup.outcome == 'success'" in workflow
+    assert "steps.backup.outputs.backup_key != ''" in workflow
+    assert "github.event_name == 'schedule' || inputs.confirm_retention == 'DELETE'" in workflow
     assert "--expected-newest=\"${{ steps.backup.outputs.backup_key }}\"" in workflow
 
 

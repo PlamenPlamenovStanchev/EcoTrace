@@ -14,6 +14,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import tarfile
 import subprocess
 import tempfile
@@ -214,6 +215,56 @@ def validate_bundle(bundle: Path, workspace: Path) -> dict:
             raise BackupError("Backup integrity verification failed.")
     validate_tar_archive(workspace / "media.tar", expected={item["key"] for item in manifest["media"]["objects"]})
     return manifest
+
+
+def materialize_verified_restore(artifact: Path, encoded_key: str, destination: Path) -> dict:
+    """Decrypt, validate, and atomically materialize an isolated restore workspace."""
+    if not artifact.is_file() or destination.exists() or not destination.parent.is_dir():
+        raise BackupError("Restore workspace is not safe to create.")
+    temporary = Path(tempfile.mkdtemp(prefix="ecotrace-restore-", dir=destination.parent))
+    try:
+        bundle = temporary / "bundle.tar"
+        decrypt_file(artifact, bundle, encoded_key)
+        contents = temporary / "validated"
+        manifest = validate_bundle(bundle, contents)
+        media_root = temporary / "media"
+        media_root.mkdir()
+        media_archive = contents / "media.tar"
+        expected = {item["key"] for item in manifest["media"]["objects"]}
+        validate_tar_archive(media_archive, expected=expected)
+        with tarfile.open(media_archive, "r") as archive:
+            archive.extractall(media_root, filter="data")
+        shutil.copy2(contents / "database.dump", temporary / "database.dump")
+        shutil.copy2(contents / "manifest.json", temporary / "manifest.json")
+        shutil.rmtree(contents)
+        bundle.unlink()
+        temporary.replace(destination)
+        return manifest
+    except Exception:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
+
+
+def verify_materialized_media(workspace: Path) -> tuple[dict, int, int]:
+    """Recheck every locally materialized media object without reporting keys."""
+    try:
+        manifest = json.loads((workspace / "manifest.json").read_text("utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise BackupError("Restore manifest cannot be read.") from error
+    validate_manifest(manifest)
+    media_root = workspace / "media"
+    if not media_root.is_dir():
+        raise BackupError("Restore media directory is missing.")
+    total_bytes = 0
+    for item in manifest["media"]["objects"]:
+        key = validate_private_media_key(item["key"])
+        candidate = media_root / PurePosixPath(key)
+        if not candidate.is_file() or candidate.stat().st_size != item["bytes"]:
+            raise BackupError("Restore media verification failed.")
+        if sha256_file(candidate) != item["sha256"]:
+            raise BackupError("Restore media verification failed.")
+        total_bytes += item["bytes"]
+    return manifest, len(manifest["media"]["objects"]), total_bytes
 
 
 def new_backup_key(*, created_at: datetime, identifier: str | None = None) -> str:

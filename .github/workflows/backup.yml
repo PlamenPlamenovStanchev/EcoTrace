@@ -1,6 +1,9 @@
-name: Manual encrypted backup
+name: Protected encrypted backup
 
 on:
+  schedule:
+    - cron: '0 3 * * *'
+      timezone: 'Europe/Sofia'
   workflow_dispatch:
     inputs:
       confirm_backup:
@@ -13,10 +16,6 @@ on:
         default: ""
         type: string
 
-# Intended schedule after restore rehearsal and explicit owner approval: 03:00
-# Europe/Sofia. GitHub cron is UTC and does not follow DST, so keep schedule
-# inactive and set it deliberately after choosing a seasonal UTC policy.
-
 permissions:
   contents: read
 
@@ -26,7 +25,7 @@ concurrency:
 
 jobs:
   backup:
-    if: ${{ inputs.confirm_backup == 'BACKUP' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.confirm_backup == 'BACKUP') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production-backup
@@ -94,7 +93,7 @@ jobs:
           test -n "$backup_key"
           printf 'backup_key=%s\n' "$backup_key" >> "$GITHUB_OUTPUT"
       - name: Apply retention after same-run verification
-        if: ${{ inputs.confirm_retention == 'DELETE' && vars.BACKUP_RETENTION_DELETE_ENABLED == 'true' }}
+        if: ${{ vars.BACKUP_RETENTION_DELETE_ENABLED == 'true' && steps.backup.outcome == 'success' && steps.backup.outputs.backup_key != '' && (github.event_name == 'schedule' || inputs.confirm_retention == 'DELETE') }}
         env:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           BACKUP_R2_ENDPOINT_URL: ${{ secrets.BACKUP_RETENTION_R2_ENDPOINT_URL }}
