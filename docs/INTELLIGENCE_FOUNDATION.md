@@ -144,13 +144,15 @@ output using `pip install --dry-run --only-binary=:all:` in that container.
 ### Privacy gate
 
 Free-text descriptions can contain names, contact information, addresses and
-precise coordinates despite the v1 contract excluding dedicated fields. Do not
-send raw descriptions externally. Before any provider call, a later approved
-pipeline must locally reject or redact coordinate patterns, email/phone-like
-values, URLs, identifiers and direct-address patterns; require user notice and
-expert review for ambiguous text. Pattern redaction is not proof of anonymity:
-the initial executable runtime should use synthetic or explicitly curated text
-only until a privacy review accepts residual re-identification risk.
+precise coordinates despite the v1 contract excluding dedicated fields. The
+local `apps.intelligence.privacy` gate runs immediately before an OpenRouter
+request. It deterministically redacts coordinate, email-like, phone-like and
+HTTP/HTTPS URL values. Labeled identifier-like values and direct street-address
+patterns are blocked: no provider request is made and the caller receives only
+the non-disclosing `privacy_expert_review_required` category. Pattern matching
+does not guarantee anonymity; the initial executable runtime should use
+synthetic or explicitly curated text only until a privacy review accepts
+residual re-identification risk.
 
 ## OpenRouter configuration
 

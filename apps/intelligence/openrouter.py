@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .configuration import IntelligenceConfiguration
+from .privacy import PrivacyOutcome, screen_provider_text
 
 
 OPENROUTER_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -17,6 +18,10 @@ MAX_PROMPT_CHARACTERS = 4_000
 
 class OpenRouterUnavailable(RuntimeError):
     """A safe category for unavailable or failed provider access."""
+
+
+class PrivacyReviewRequired(RuntimeError):
+    """Input requires expert review; the exception never carries source text."""
 
 
 @dataclass(frozen=True)
@@ -33,10 +38,13 @@ class OpenRouterAdapter:
             raise OpenRouterUnavailable('missing_api_key')
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARACTERS:
             raise ValueError('prompt is invalid.')
+        screening = screen_provider_text(prompt)
+        if screening.outcome is PrivacyOutcome.BLOCKED:
+            raise PrivacyReviewRequired('privacy_expert_review_required')
 
         payload = json.dumps({
             'model': self.configuration.model,
-            'messages': [{'role': 'user', 'content': prompt}],
+            'messages': [{'role': 'user', 'content': screening.provider_text}],
             'max_tokens': self.configuration.max_tokens,
         }).encode('utf-8')
         request = Request(
