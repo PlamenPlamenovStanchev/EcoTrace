@@ -238,6 +238,15 @@ Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12,
 
 Future owner-approved work includes cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
 
+## Optional intelligence review
+
+Intelligence analysis is advisory-only and disabled by default. Assigned Experts
+can request and review a durable, privacy-screened analysis; only identifier and
+decision values cross the Celery boundary, and AI never changes Observation
+status or data. OpenRouter requires explicit environment configuration and an
+owner-controlled smoke command; normal application startup and tests make no
+live provider request.
+
 ## Day 11 frontend islands
 
 Django remains the application, authentication, and routing authority. React is used only for same-origin islands: the public map at `/map/`, public analytics at `/statistics/`, and private current-user analytics at `/accounts/dashboard/`. Every island has useful server-rendered fallback content when JavaScript or a frontend build is unavailable.

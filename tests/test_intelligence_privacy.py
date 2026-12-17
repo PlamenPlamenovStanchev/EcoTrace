@@ -80,7 +80,7 @@ def test_provider_receives_only_locally_redacted_text():
         return Response()
 
     raw = 'Send results to sample@example.test.'
-    result = OpenRouterAdapter(configuration(), 'synthetic-key', opener).complete(raw)
+    result = OpenRouterAdapter(configuration(), 'synthetic-key', opener).complete('report', raw, max_tokens=999)
 
     assert result == 'synthetic'
     assert len(sent_payloads) == 1
@@ -100,7 +100,7 @@ def test_blocked_input_prevents_provider_call_and_does_not_disclose_input():
     adapter = OpenRouterAdapter(configuration(), 'synthetic-key', forbidden_opener)
 
     with pytest.raises(PrivacyReviewRequired) as raised:
-        adapter.complete(raw)
+        adapter.complete('report', raw, max_tokens=100)
 
     assert calls == 0
     assert raw not in str(raised.value)

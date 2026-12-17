@@ -31,11 +31,14 @@ from apps.media_assets.services import (
 )
 from apps.media_assets.storage import PrivateMediaKeyError, private_media_storage
 from apps.verification.models import VerificationReview
+from apps.intelligence.models import IntelligenceAnalysis
+from apps.intelligence.tasks import resume_intelligence_analysis_task, start_intelligence_analysis_task
 
 from .forms import (
     OBSERVATION_EDITABLE_FIELDS,
     ObservationCreateForm,
     ObservationDecisionForm,
+    IntelligenceReviewDecisionForm,
     ObservationSubmissionForm,
     ObservationUpdateForm,
 )
@@ -208,7 +211,67 @@ class ExpertReviewDetailView(AssignedExpertReviewMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['images'] = self.object.images.all()
+        context['intelligence_analyses'] = self.object.intelligence_analyses.order_by('-created_at')[:5]
         return context
+
+
+class IntelligenceReviewMixin(AssignedExpertReviewMixin):
+    def get_observation(self):
+        observation = self.get_review_observation()
+        if observation is None:
+            raise Http404('This observation is not available for review.')
+        return observation
+
+    def get_analysis(self):
+        analysis = IntelligenceAnalysis.objects.filter(
+            workflow_id=self.kwargs['workflow_id'], observation=self.get_observation(),
+        ).first()
+        if analysis is None:
+            raise Http404('This analysis is not available for review.')
+        return analysis
+
+
+class IntelligenceAnalysisStartView(AssignedExpertReviewMixin, View):
+    http_method_names = ['post', 'options']
+
+    def post(self, request, *args, **kwargs):
+        observation = self.get_review_observation()
+        if observation is None:
+            raise Http404('This observation is not available for review.')
+        start_intelligence_analysis_task.delay(observation.pk)
+        messages.success(request, 'Intelligence analysis has been requested.')
+        return HttpResponseRedirect(reverse('observations:review-detail', kwargs={'pk': observation.pk}))
+
+
+class IntelligenceAnalysisDetailView(IntelligenceReviewMixin, DetailView):
+    template_name = 'observations/intelligence_analysis_detail.html'
+    context_object_name = 'analysis'
+
+    def get_object(self, queryset=None):
+        return self.get_analysis()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['observation'] = self.get_observation()
+        context['form'] = IntelligenceReviewDecisionForm()
+        return context
+
+
+class IntelligenceAnalysisDecisionView(IntelligenceReviewMixin, View):
+    http_method_names = ['post', 'options']
+
+    def post(self, request, *args, **kwargs):
+        analysis = self.get_analysis()
+        form = IntelligenceReviewDecisionForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'observations/intelligence_analysis_detail.html', {'analysis': analysis, 'observation': self.get_observation(), 'form': form}, status=400)
+        decision = form.cleaned_data['decision']
+        if decision == 'revise' and int(analysis.resume_state.get('revisions', 0)) >= 1:
+            form.add_error('decision', 'Only one revision can be requested.')
+            return render(request, 'observations/intelligence_analysis_detail.html', {'analysis': analysis, 'observation': self.get_observation(), 'form': form}, status=400)
+        resume_intelligence_analysis_task.delay(str(analysis.workflow_id), decision)
+        messages.success(request, 'Intelligence review action has been requested.')
+        return HttpResponseRedirect(reverse('observations:intelligence-detail', kwargs={'pk': analysis.observation_id, 'workflow_id': analysis.workflow_id}))
 
 
 class ExpertReviewImageMixin(AssignedExpertReviewMixin):

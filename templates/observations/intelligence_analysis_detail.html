@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Intelligence analysis | EcoTrace{% endblock %}
+{% block content %}
+  <section class="page-heading"><div><p class="eyebrow">Expert intelligence review</p><h1>Analysis {{ analysis.get_status_display }}</h1></div><a class="button button-secondary" href="{% url 'observations:review-detail' observation.pk %}">Observation review</a></section>
+  <section class="card"><h2>Draft report</h2><p>{{ analysis.draft_report|default:"No report available." }}</p><dl><dt>Status</dt><dd>{{ analysis.get_status_display }}</dd><dt>Diagnostic code</dt><dd>{{ analysis.diagnostic_code|default:"None" }}</dd></dl></section>
+  <section class="card"><h2>Citations</h2><ul>{% for item in analysis.citations|slice:":4" %}<li>{{ item.source }}: {{ item.excerpt }}</li>{% empty %}<li>No citations available.</li>{% endfor %}</ul></section>
+  <section class="card"><h2>Agent trace</h2><ul>{% for item in analysis.agent_trace|slice:":6" %}<li>{{ item.agent }}: {{ item.status }}</li>{% empty %}<li>No trace available.</li>{% endfor %}</ul><h2>Usage</h2><ul>{% for key, value in analysis.usage.items %}<li>{{ key }}: {{ value }}</li>{% empty %}<li>No usage recorded.</li>{% endfor %}</ul><h2>Limitations</h2><ul>{% for item in analysis.limitations %}<li>{{ item }}</li>{% empty %}<li>None recorded.</li>{% endfor %}</ul></section>
+  {% if analysis.status == 'review_required' %}<section class="card"><h2>Expert action</h2><form method="post" action="{% url 'observations:intelligence-decision' observation.pk analysis.workflow_id %}">{% csrf_token %}{{ form.as_p }}<p>Revision feedback is not retained or sent to the provider.</p><button class="button" type="submit">Submit action</button></form></section>{% endif %}
+{% endblock %}

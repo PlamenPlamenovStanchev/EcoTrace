@@ -25,9 +25,7 @@ def configuration(*, enabled=False):
 
 
 def test_disabled_feature_returns_without_external_execution():
-    result = ObservationIntelligenceService(configuration()).analyze(
-        ObservationAnalysisInput(description='Foam observed downstream.', category='Water')
-    )
+    result = ObservationIntelligenceService(configuration()).analyze(1)
 
     assert result.status == 'disabled'
     assert result.diagnostic_code == 'FEATURE_DISABLED'
@@ -45,7 +43,7 @@ def test_disabled_openrouter_adapter_never_opens_a_connection():
     adapter = OpenRouterAdapter(configuration=configuration(), api_key='test-key', opener=forbidden_opener)
 
     with pytest.raises(OpenRouterUnavailable, match='feature_disabled'):
-        adapter.complete('Summarize this untrusted text.')
+        adapter.complete('report', 'Summarize this untrusted text.', max_tokens=100)
 
     assert opened is False
 

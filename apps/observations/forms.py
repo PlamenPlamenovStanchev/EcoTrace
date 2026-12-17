@@ -80,3 +80,13 @@ class ObservationDecisionForm(forms.Form):
         if not rationale:
             raise forms.ValidationError('Provide a rationale for this decision.')
         return rationale
+
+
+class IntelligenceReviewDecisionForm(forms.Form):
+    decision = forms.ChoiceField(choices=(
+        ('approve', 'Approve'), ('reject', 'Reject'), ('revise', 'Request one revision'),
+    ))
+    feedback = forms.CharField(required=False, max_length=500, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def clean_feedback(self):
+        return self.cleaned_data['feedback'].strip()

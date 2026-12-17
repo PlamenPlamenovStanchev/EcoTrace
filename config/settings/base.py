@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -215,13 +216,14 @@ CELERY_PROCESSING_DISPATCH_ENABLED = False
 
 # Intelligence is deliberately opt-in.  The foundation imports no model,
 # retrieval, or network clients during Django startup.
-INTELLIGENCE_ENABLED = False
-INTELLIGENCE_KNOWLEDGE_BASE_PATH = BASE_DIR / 'var' / 'intelligence' / 'knowledge-base'
-INTELLIGENCE_OPENROUTER_MODEL = ''
-INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS = 10
-INTELLIGENCE_OPENROUTER_MAX_TOKENS = 400
-INTELLIGENCE_MAX_STEPS = 12
-INTELLIGENCE_MAX_TOOL_CALLS = 8
+INTELLIGENCE_ENABLED = os.environ.get('INTELLIGENCE_ENABLED', '').lower() == 'true'
+INTELLIGENCE_KNOWLEDGE_BASE_PATH = Path(os.environ.get('INTELLIGENCE_KNOWLEDGE_BASE_PATH', BASE_DIR / 'var' / 'intelligence' / 'knowledge-base'))
+INTELLIGENCE_OPENROUTER_MODEL = os.environ.get('INTELLIGENCE_OPENROUTER_MODEL', '').strip()
+INTELLIGENCE_OPENROUTER_API_KEY = os.environ.get('INTELLIGENCE_OPENROUTER_API_KEY', '')
+INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS = int(os.environ.get('INTELLIGENCE_OPENROUTER_TIMEOUT_SECONDS', '10'))
+INTELLIGENCE_OPENROUTER_MAX_TOKENS = int(os.environ.get('INTELLIGENCE_OPENROUTER_MAX_TOKENS', '400'))
+INTELLIGENCE_MAX_STEPS = int(os.environ.get('INTELLIGENCE_MAX_STEPS', '12'))
+INTELLIGENCE_MAX_TOOL_CALLS = int(os.environ.get('INTELLIGENCE_MAX_TOOL_CALLS', '8'))
 
 
 # Email

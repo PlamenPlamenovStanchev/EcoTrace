@@ -1,5 +1,14 @@
 # EcoTrace Requirements Traceability Matrix
 
+## Day 18 intelligence integration evidence
+
+The optional intelligence workflow is implemented as advisory-only: a required
+Observation-linked durable analysis record, identifier-only Celery start/resume
+tasks, bounded privacy-screened six-role execution, and assigned-Expert HITL
+actions. AI never changes Observation data or status. OpenRouter remains disabled
+by default and is environment-configured, lazy, and fail-closed. Live provider
+validation remains an explicit owner-controlled smoke action, not a normal test.
+
 ## Status legend
 
 `IMPLEMENTED` means source and migrations exist; `OWNER-VERIFIED` adds owner-confirmed local runtime evidence; `PLANNED` means no implementation evidence yet. `P0` is an exam requirement, `P1` is a professional engineering enhancement, and `P2` is conditional/optional. The official Django Advanced Retake Exam requirements take precedence over the Blueprint.

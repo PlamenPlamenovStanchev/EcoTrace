@@ -72,8 +72,9 @@ def checkpoint_citations(evidence: tuple[EvidenceItem, ...]) -> list[dict[str, s
     ]
 
 
-def build_benchmark_graph(provider: Provider, retriever: EvidenceRetriever, budget: ExecutionBudget, *, checkpointer: Any) -> Any:
-    """Build six bounded roles; import LangGraph only when explicitly invoked."""
+def build_graph(provider: Provider, retriever: EvidenceRetriever, budget: ExecutionBudget, *, checkpointer: Any = None,
+                durable_review: bool = False) -> Any:
+    """Build the single bounded six-role workflow; construction is explicit."""
     from langgraph.graph import END, START, StateGraph
     from langgraph.types import interrupt
 
@@ -108,6 +109,13 @@ def build_benchmark_graph(provider: Provider, retriever: EvidenceRetriever, budg
         return 'revision' if state.get('review_decision') == 'revise' else 'finish'
     graph = StateGraph(RuntimeState)
     for name, node in [('orchestrator', orchestrator), ('environmental_research', research), ('classification', classification), ('evidence_review', evidence_review), ('vision', vision), ('report', report), ('human_review', human_review), ('revision', revision)]: graph.add_node(name, node)
-    graph.add_edge(START, 'orchestrator'); graph.add_edge('orchestrator', 'environmental_research'); graph.add_edge('environmental_research', 'classification'); graph.add_edge('classification', 'evidence_review'); graph.add_edge('evidence_review', 'vision'); graph.add_edge('vision', 'report'); graph.add_edge('report', 'human_review')
-    graph.add_conditional_edges('human_review', after_review, {'revision': 'revision', 'finish': END}); graph.add_edge('revision', 'human_review')
+    graph.add_edge(START, 'orchestrator'); graph.add_edge('orchestrator', 'environmental_research'); graph.add_edge('environmental_research', 'classification'); graph.add_edge('classification', 'evidence_review'); graph.add_edge('evidence_review', 'vision'); graph.add_edge('vision', 'report')
+    if durable_review:
+        graph.add_edge('report', END)
+    else:
+        graph.add_edge('report', 'human_review')
+        graph.add_conditional_edges('human_review', after_review, {'revision': 'revision', 'finish': END}); graph.add_edge('revision', 'human_review')
     return graph.compile(checkpointer=checkpointer)
+
+
+build_benchmark_graph = build_graph

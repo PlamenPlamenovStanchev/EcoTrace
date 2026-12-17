@@ -9,7 +9,7 @@ from typing import Literal
 CONTRACT_VERSION = 'v1'
 MAX_DESCRIPTION_CHARACTERS = 4_000
 
-AnalysisStatus = Literal['disabled', 'needs_expert_review', 'unavailable', 'failed']
+AnalysisStatus = Literal['disabled', 'needs_expert_review', 'approved', 'rejected', 'unavailable', 'failed']
 
 
 @dataclass(frozen=True)
@@ -67,4 +67,7 @@ class ObservationAnalysisOutput:
     diagnostic_code: str | None = None
     contract_version: str = CONTRACT_VERSION
     limitations: tuple[str, ...] = field(default_factory=tuple)
+    draft_report: str | None = None
+    workflow_id: str | None = None
+    usage: dict[str, int] = field(default_factory=dict)
 

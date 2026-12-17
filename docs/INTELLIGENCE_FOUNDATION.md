@@ -2,16 +2,19 @@
 
 ## Scope and boundary
 
-`apps.intelligence` is an opt-in, dependency-free foundation. It has no models,
-migrations, Celery tasks, URLs, views, startup hooks, or network calls. The
+`apps.intelligence` is an opt-in intelligence workflow. It persists a required
+`IntelligenceAnalysis` foreign key to an Observation, exposes identifier-only
+Celery start/resume tasks, and provides an assigned-Expert review surface. The
 feature flag is `INTELLIGENCE_ENABLED=false` by default. A disabled service
 returns a non-authoritative `disabled` contract result and does not construct an
-OpenRouter request, initialize ChromaDB, or access a knowledge-base directory.
+OpenRouter provider, initialize a knowledge base, or access the network.
 
 The v1 input contract intentionally accepts only a category, untrusted
 description, and optional sample counts. It excludes account data, coordinates,
 original images, private URLs, and observation-status fields. Outputs always
-require human expert review and cannot approve, reject, or mutate an observation.
+require human expert review and cannot mutate an Observation. Durable
+approve/reject/revise actions update only analysis status; exactly one revision
+is allowed.
 
 ## Reference assessment
 
@@ -289,3 +292,21 @@ real provenance-controlled corpus, complete privacy/UI/persistence work, and
 perform explicitly authorized live OpenRouter validation. Intelligence remains
 disabled by default and all verified AI evidence uses mocked providers and
 synthetic data.
+
+## Day 18 integrated lifecycle
+
+The implemented path is Observation → assigned Expert start → identifier-only
+Celery task → local privacy screen → bounded six-role graph → durable
+`IntelligenceAnalysis` → assigned Expert approve/reject/revise. LangGraph
+checkpoints are not persisted: workflow reconstruction uses the durable UUID and
+analysis row. The repository permits only safe report, citation, trace, usage,
+limitation, resume-state, and diagnostic fields; raw descriptions, coordinates,
+contact data, private URLs, provider payloads, secrets, and exception bodies are
+not stored or rendered. The Expert page bounds citations and agent trace output.
+
+OpenRouter configuration is environment-only. Provider construction is lazy and
+requires enabled mode, a model, and a key; provider/limit failures become fixed
+diagnostic codes. `smoke_openrouter_intelligence --observation-id <id>` can make
+one live request only when both `INTELLIGENCE_ENABLED=true` and
+`INTELLIGENCE_LIVE_SMOKE_ENABLED=true` are explicitly set. No live request is
+part of normal startup, tests, Celery dispatch, or this record.

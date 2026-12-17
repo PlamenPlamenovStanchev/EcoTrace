@@ -30,14 +30,16 @@ class OpenRouterAdapter:
     api_key: str
     opener: Callable[..., object] = urlopen
 
-    def complete(self, prompt: str) -> str:
+    def complete(self, role: str, prompt: str, *, max_tokens: int) -> str:
         """Make one bounded request only after an explicit service call."""
         if not self.configuration.enabled:
             raise OpenRouterUnavailable('feature_disabled')
         if not self.api_key.strip():
             raise OpenRouterUnavailable('missing_api_key')
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARACTERS:
+        if not isinstance(role, str) or not role or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARACTERS:
             raise ValueError('prompt is invalid.')
+        if not isinstance(max_tokens, int) or max_tokens < 1:
+            raise ValueError('max_tokens is invalid.')
         screening = screen_provider_text(prompt)
         if screening.outcome is PrivacyOutcome.BLOCKED:
             raise PrivacyReviewRequired('privacy_expert_review_required')
@@ -45,7 +47,7 @@ class OpenRouterAdapter:
         payload = json.dumps({
             'model': self.configuration.model,
             'messages': [{'role': 'user', 'content': screening.provider_text}],
-            'max_tokens': self.configuration.max_tokens,
+            'max_tokens': min(max_tokens, self.configuration.max_tokens),
         }).encode('utf-8')
         request = Request(
             OPENROUTER_COMPLETIONS_URL,
