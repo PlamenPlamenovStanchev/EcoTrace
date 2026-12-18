@@ -84,17 +84,52 @@ def build_graph(provider: Provider, retriever: EvidenceRetriever, budget: Execut
     def research(state: RuntimeState) -> dict:
         budget.check(); budget.tool_calls += 1
         evidence = retrieve_evidence(retriever, state['request_text'])
-        result = budget.call(provider, 'environmental_research', state['request_text'])
+
+        prompt = (
+            "Analyze this environmental observation for expert review. "
+            "Identify relevant environmental signals, possible interpretations, "
+            "and uncertainties. Do not invent missing facts.\n\n"
+            f"Observation:\n{state['request_text']}"
+        )
+
+        result = budget.call(provider, 'environmental_research', prompt)
         return {**trace(state, 'environmental_research', 'completed'), 'evidence': checkpoint_citations(evidence), 'research': result}
     def classification(state: RuntimeState) -> dict:
-        result = budget.call(provider, 'classification', state['request_text'])
-        return {**trace(state, 'classification', 'completed'), 'classification': result}
+        prompt = (
+            "Classify this environmental observation using only the supplied "
+            "information. Give a brief rationale and clearly state uncertainty. "
+            "Do not invent missing facts.\n\n"
+            f"Observation:\n{state['request_text']}"
+        )
+
+        result = budget.call(provider, 'classification', prompt)
+
+        return {
+            **trace(state, 'classification', 'completed'),
+            'classification': result,
+        }
     def evidence_review(state: RuntimeState) -> dict:
         return {**trace(state, 'evidence_review', 'completed'), 'review': 'Deterministic citation review completed.'}
     def vision(state: RuntimeState) -> dict: return trace(state, 'vision', 'skipped_privacy_pending')
     def report(state: RuntimeState) -> dict:
-        result = budget.call(provider, 'report', state.get('review', ''))
-        return {**trace(state, 'report', 'completed'), 'draft_report': result, 'approval_status': 'pending'}
+        prompt = (
+            "Draft a concise advisory environmental analysis for expert review. "
+            "Use only the supplied observation and analysis below. "
+            "State uncertainties explicitly. Do not claim verification, approval, "
+            "or authoritative conclusions.\n\n"
+            f"Observation:\n{state['request_text']}\n\n"
+            f"Research:\n{state.get('research', '')}\n\n"
+            f"Classification:\n{state.get('classification', '')}\n\n"
+            f"Evidence review:\n{state.get('review', '')}"
+        )
+
+        result = budget.call(provider, 'report', prompt)
+
+        return {
+            **trace(state, 'report', 'completed'),
+            'draft_report': result,
+            'approval_status': 'pending',
+        }
     def human_review(state: RuntimeState) -> dict:
         decision = interrupt({'draft_report': state['draft_report'], 'human_review_required': True})
         if decision.get('decision') == 'revise':

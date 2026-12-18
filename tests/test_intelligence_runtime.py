@@ -21,6 +21,43 @@ def test_budget_rejects_fifth_provider_call():
         budget.call(Provider(), 'report', 'synthetic')
 
 
+def test_graph_passes_observation_and_analysis_context_to_provider_prompts(monkeypatch):
+    monkeypatch.setenv('LANGGRAPH_STRICT_MSGPACK', 'true')
+    pytest.importorskip('langgraph')
+    from apps.intelligence.runtime import build_benchmark_graph
+
+    observation = 'Dense grey haze observed near the urban river at 08:00.'
+
+    class RecordingProvider:
+        def __init__(self):
+            self.calls = []
+
+        def complete(self, role, prompt, *, max_tokens):
+            self.calls.append((role, prompt))
+            return f'{role} provider output'
+
+    provider = RecordingProvider()
+    budget = ExecutionBudget(); budget.begin()
+    graph = build_benchmark_graph(
+        provider,
+        LexicalRetriever((EvidenceItem('synthetic', 'haze evidence', 'doc', 1),)),
+        budget,
+        durable_review=True,
+    )
+
+    graph.invoke({'request_text': observation})
+
+    prompts = dict(provider.calls)
+    assert len(provider.calls) == 3
+    assert observation in prompts['environmental_research']
+    assert observation in prompts['classification']
+    assert observation in prompts['report']
+    assert 'environmental_research provider output' in prompts['report']
+    assert 'classification provider output' in prompts['report']
+    assert 'Deterministic citation review completed.' in prompts['report']
+    assert budget.provider_calls == 3
+
+
 def test_graph_interrupt_resume_with_mock_provider(monkeypatch):
     monkeypatch.setenv('LANGGRAPH_STRICT_MSGPACK', 'true')
     pytest.importorskip('langgraph')
