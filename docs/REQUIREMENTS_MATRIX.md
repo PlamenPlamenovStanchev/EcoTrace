@@ -218,7 +218,6 @@ These do not replace any exam requirement and must not delay P0 completion.
 4. **Async risk.** The exam requires asynchronous processing, but Celery/Redis involves a worker/broker and operational evidence. A concrete supported approach, failure behavior and isolated test plan are still required before implementation.
 5. **Security and privacy risk.** Environmental observations can reveal sensitive locations; uploads are untrusted. Object-level permissions, coordinate generalization, file validation, private media and environment-only secrets must be implementation-tested rather than inferred from the Blueprint.
 6. **Schedule risk.** The plan allocates 18 development days through 17 December, with an internal 17 December release target. Any unclosed P0 requirement, test/deployment failure, or missing 9-day Git history threatens submission; P1/P2 should be deferred first.
-7. **AI-authoring compliance.** The official requirements retain their stated AI restriction and disqualification threshold. The owner-confirmed instructor clarification is recorded in `AGENTS.md` for this assessed project; it permits AI-assisted executable code and tests subject to transparent participation, review, understanding, and testing. The clarification does not waive unrelated assessment requirements.
 
 ## Current evidence gap
 
