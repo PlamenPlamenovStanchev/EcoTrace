@@ -15,12 +15,16 @@ pytestmark = [
 ]
 
 
-def test_enabled_google_login_action_is_visible_and_post_only(client):
-    response = client.get(reverse('accounts:login'))
+def test_enabled_google_login_actions_are_visible_and_post_only(client):
+    login_response = client.get(reverse('accounts:login'))
+    registration_response = client.get(reverse('accounts:register'))
 
-    assert response.status_code == 200
-    assert b'Sign in with Google' in response.content
-    assert reverse('google_login') in response.content.decode()
+    assert login_response.status_code == 200
+    assert registration_response.status_code == 200
+    assert b'Sign in with Google' in login_response.content
+    assert b'Sign up with Google' in registration_response.content
+    assert reverse('google_login') in login_response.content.decode()
+    assert reverse('google_login') in registration_response.content.decode()
     assert client.get(reverse('google_login')).status_code == 200
     assert client.post(reverse('google_login')).status_code == 302
 

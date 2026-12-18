@@ -37,6 +37,11 @@ class RegistrationView(FormView):
         messages.success(self.request, 'Your account has been created. You can now sign in.')
         return super().form_valid(form)
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['google_oauth_enabled'] = settings.GOOGLE_OAUTH_ENABLED
+        return context
+
 
 class DashboardView(LoginRequiredMixin, TemplateView):
     template_name = 'accounts/dashboard.html'

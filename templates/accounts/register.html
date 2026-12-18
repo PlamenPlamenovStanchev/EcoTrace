@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load socialaccount static %}
 {% block title %}Create an EcoTrace account{% endblock %}
 {% block content %}
   <section class="form-card">
@@ -22,6 +23,18 @@
       {% endfor %}
       <button type="submit">Create account</button>
     </form>
+    {% if google_oauth_enabled %}
+      <div class="alternative-login">
+        <p>Or continue with</p>
+        <form method="post" action="{% provider_login_url 'google' process='login' next=next %}">
+          {% csrf_token %}
+          <button class="button-secondary google-sign-in-button" type="submit">
+            <img src="{% static 'images/google-g.svg' %}" alt="" aria-hidden="true" width="18" height="18">
+            <span>Sign up with Google</span>
+          </button>
+        </form>
+      </div>
+    {% endif %}
     <p>Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a>.</p>
   </section>
 {% endblock %}
