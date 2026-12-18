@@ -4,17 +4,17 @@
 
 The official examination requirements remain authoritative. Generated artifacts are reviewed candidates, and the owner remains responsible for understanding, testing, accepting, and publishing them. Internal task-operating instructions are deliberately local-only and are not public documentation.
 
-EcoTrace is a planned citizen environmental-monitoring platform. It will allow observers to submit evidence-backed observations, experts to review them, and visitors to explore verified public information.
+EcoTrace is a production-verified citizen environmental-monitoring platform for evidence-backed observations, expert review, and public verified information.
 
 ## Current status
 
-EcoTrace has seven registered Django applications, eleven domain models, and one non-domain infrastructure model (`StorageCleanupTask`). The Day 06 `media_assets.0003_processing_ownership` and `0004_processing_reservations` migrations are owner-applied to the dedicated local PostgreSQL database; existing SQLite data was not copied or changed by that work.
+EcoTrace has nine registered Django applications, twelve domain models, and one infrastructure model (`StorageCleanupTask`). It provides three complete owner-managed CRUD domains: observations, private collections, and authored comments.
 
-Day 04 implements owner-managed Draft observation CRUD and Verified/non-hidden public observation presentation. Day 05 implements private local observation-image storage, actual Pillow-backed JPEG/PNG/WebP validation, owner/Draft-only upload and deletion, owner-only attachment download, a metadata-only private gallery, and durable cleanup scheduling. Private originals are never exposed through media URLs or public templates.
+Production runs Django web and Celery worker dynos on Heroku with Neon PostgreSQL, Redis as the Celery broker, and private Cloudflare R2 media storage. The image-processing lifecycle, public observation browsing, authentication and registration (including Google OAuth sign-in and sign-up), expert review, moderation, comments, Leaflet map, statistics, DRF API, and production browser workflow have been verified end to end. CI is green for backend, frontend, PostgreSQL concurrency, and browser E2E suites.
 
-The final Day 06 quality gate is owner-confirmed: **386 SQLite tests, 33 focused cleanup tests, and 3 opt-in PostgreSQL concurrency tests passed**. PostgreSQL migrations `0003`/`0004`, Redis, the non-root Linux Celery worker, shared private storage, post-commit dispatch, and distributed image processing to `READY` with both derivatives were also verified locally. This is local-development evidence, not production evidence.
+EcoTrace Intelligence is implemented and production-verified. Its LangGraph/OpenRouter workflow is privacy-gated, expert-only, and advisory: bounded provider/tool execution produces material for assigned Expert review, never autonomously verifies or rejects an observation, and never changes observation data or status.
 
-Celery/Redis processing is implemented and locally verified: upload dispatch occurs after commit, processing uses 120-second ownership leases and attempt-specific derivative reservations, and the private gallery refreshes only while its images are pending or processing. Cleanup is a bounded, manually invoked Celery task; no Beat scheduler exists. The owner verified the Upstash TLS/authentication/PING probe (7/7) and the bounded R2 smoke (6/6); worker task consumption, usage measurement, deployment, and OAuth remain separate production gates. Day 14's four CI jobs were owner-verified remotely, including the runtime-safety gate.
+Encrypted backup scheduling is automated, but protected production backup execution remains reviewer-approved: the GitHub Environment protection rule must approve each scheduled run before secrets are available.
 
 ## Day 07 verification workflow
 
@@ -47,8 +47,8 @@ EcoTrace is a modular Django monolith. Django Templates remain the primary front
 - Django applications live under `apps/`.
 - `apps.core` provides the initial core application and retains the Django app label `core`.
 - Settings use `config.settings.development`, `testing`, `development_postgres`, and `production` modules built on `base`.
-- Default development uses local SQLite. An explicit PostgreSQL/Redis Docker profile and Linux Celery worker exist; Google OAuth is optional and disabled by default. Production Neon, private Cloudflare R2, and Upstash contracts are implemented and provider-smoke verified; no deployment is configured.
-- Heroku is the target hosting provider. See `docs/DEPLOYMENT.md` for owner-side prerequisites and the still-required deployment rehearsal.
+- Default development uses local SQLite. An explicit PostgreSQL/Redis Docker profile and Linux Celery worker exist; Google OAuth is optional and disabled unless deliberately configured.
+- Production uses Heroku web and Celery worker dynos, Neon PostgreSQL, Redis, private Cloudflare R2 media storage, and enabled Google OAuth. See `docs/DEPLOYMENT.md` for operational configuration.
 
 See the architecture and decision records in `docs/` for planned boundaries and operational constraints.
 
@@ -232,20 +232,19 @@ The observation serializer is an explicit allowlist: ID, title, description, cat
 
 The map query uses the shared public-mappable selector, deterministic `-observed_at`, `-pk` ordering, and a SQL-level limit of 501 eligible rows: one extra row determines `metadata.truncated` while the response emits no more than 500 features. `/api/v1/me/statistics/` has no user-ID parameter, is derived only from the authenticated request user, and sends private/no-store cache controls. Statistics use database aggregation; public monthly buckets and private status buckets include predictable zero counts.
 
-Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12, GeoJSON map 13, statistics 12, and integration 5 passing cases: **48 additions exactly**. The owner-confirmed final default regression is **561 passed in 378.49 seconds**; this reconciles the Day 09 baseline of 513 plus 48 Day 10 additions. The separate PostgreSQL concurrency run passed **7 cases in 11.07 seconds**. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed; browser smoke confirmed public `200`, anonymous protected `403`, authenticated root/personal-statistics `200`, GeoJSON empty metadata, and private/no-store personal statistics. Day 11 adds the accepted React, Leaflet, and chart UI described below; CI and cloud deployment remain pending.
+Owner-confirmed focused Day 10 evidence is: foundation 6, public observation 12, GeoJSON map 13, statistics 12, and integration 5 passing cases: **48 additions exactly**. The owner-confirmed final default regression is **561 passed in 378.49 seconds**; this reconciles the Day 09 baseline of 513 plus 48 Day 10 additions. The separate PostgreSQL concurrency run passed **7 cases in 11.07 seconds**. `pip check`, Django development/testing/development-PostgreSQL checks, migration dry-run, and Git whitespace check passed; browser smoke confirmed public `200`, anonymous protected `403`, authenticated root/personal-statistics `200`, GeoJSON empty metadata, and private/no-store personal statistics. At that Day 10 milestone, CI and cloud deployment remained pending; later release evidence supersedes that historical status.
 
-## Planned functionality
+## Future work
 
-Future owner-approved work includes cloud storage, production scheduling, deployment, reactions, and unimplemented exam requirements. Each feature remains planned until actual implementation evidence exists.
+Future changes require separate owner approval. They are not implied by the verified production capabilities above.
 
 ## Optional intelligence review
 
-Intelligence analysis is advisory-only and disabled by default. Assigned Experts
-can request and review a durable, privacy-screened analysis; only identifier and
-decision values cross the Celery boundary, and AI never changes Observation
-status or data. OpenRouter requires explicit environment configuration and an
-owner-controlled smoke command; normal application startup and tests make no
-live provider request.
+Intelligence analysis is implemented and production-verified as an advisory-only,
+privacy-gated workflow. Assigned Experts request and review durable analyses;
+AI never changes Observation status or data and cannot autonomously verify or
+reject an observation. OpenRouter execution is explicitly configured, bounded
+by provider/tool limits, and remains outside normal application startup and tests.
 
 ## Day 11 frontend islands
 
@@ -266,7 +265,7 @@ The Vite build must finish before `collectstatic`: it writes the manifest, hashe
 
 The typed native-fetch client uses relative same-origin URLs, session credentials, runtime contract validation, typed HTTP/network/response errors, and `AbortSignal` cancellation. Public islands consume only public API contracts. Personal statistics have no user-ID parameter and retain `cache: 'no-store'`. Public map features come only from the privacy-filtered GeoJSON endpoint: sensitive or non-public locations are never reconstructed. Popups use DOM nodes rather than injected HTML and accept only same-origin public-observation detail paths.
 
-The map shows loading, empty, API-error, truncation, and background-tile failure states. API failure has an explicit data-request retry; a tile failure does not remove returned markers or links and has a separate controlled background retry. OpenStreetMap availability remains external. Charts include accessible text summaries, accurate zero-data states, and responsive layouts. The local `static/images/favicon.svg` is served through Django staticfiles. Day 15 adds the production-staticfiles contract, owner-verified R2 and Upstash connectivity probes, and offline backup primitives; provider build/static serving, actual worker processing, deployment, backup execution/restore, and OAuth remain pending.
+The map shows loading, empty, API-error, truncation, and background-tile failure states. API failure has an explicit data-request retry; a tile failure does not remove returned markers or links and has a separate controlled background retry. OpenStreetMap availability remains external. Charts include accessible text summaries, accurate zero-data states, and responsive layouts. The local `static/images/favicon.svg` is served through Django staticfiles. Day 15 recorded the production-staticfiles contract, R2 and Upstash probes, and backup primitives; later release evidence verifies production build/static serving, worker processing, deployment, and OAuth.
 
 The Day 11 technical quality gate passed with **573 default tests in 499.95 seconds** (12 net additions over the 561-test Day 10 baseline) and **7 opt-in local PostgreSQL concurrency tests in 11.94 seconds**, for **580 successful cases across the two separate suites** and zero failures. The obsolete dashboard context assertion was corrected to verify the accepted current-user statistics architecture and owner isolation; it did not identify a business-logic defect. PostgreSQL concurrency tests require `ECOTRACE_RUN_POSTGRES_CONCURRENCY=1` and use only the established loopback `development_postgres` test infrastructure; the variable was removed before the default regression.
 
@@ -315,7 +314,7 @@ On Linux/CI use `npm run test:e2e`; CI installs only Chromium using the locked l
 
 ## Production deployment foundation
 
-Day 15 adds a repository-only Heroku deployment contract: `Procfile` declares Gunicorn web, Celery worker, and release-migration process types; the web process binds the platform `PORT` and explicitly selects `config.settings.production`. The root `heroku-postbuild` script performs `npm ci` and the Vite production build from `frontend/`; configure the Node buildpack before Python so Vite output exists before Python buildpack `collectstatic` runs. WhiteNoise serves collected static files, while Vite's own hashed `frontend/` asset graph is preserved to avoid stale manifest references or double hashing. Ordinary Django static assets, including the favicon and stylesheet, remain manifest-hashed. Dependency locks and `pip check` are owner-verified; provider build/static serving remains unverified.
+Day 15 recorded the Heroku deployment contract: `Procfile` declares Gunicorn web, Celery worker, and release-migration process types; the web process binds the platform `PORT` and explicitly selects `config.settings.production`. The root `heroku-postbuild` script performs `npm ci` and the Vite production build from `frontend/`; configure the Node buildpack before Python so Vite output exists before Python buildpack `collectstatic` runs. WhiteNoise serves collected static files, while Vite's own hashed `frontend/` asset graph is preserved to avoid stale manifest references or double hashing. Ordinary Django static assets, including the favicon and stylesheet, remain manifest-hashed. Subsequent release evidence verifies the provider build/static serving path and production deployment.
 
 Production settings fail closed for secret, explicit hosts, HTTPS CSRF origins, and PostgreSQL. They enforce secure cookies, HTTPS redirect, a one-year HSTS policy without preload, and trust `X-Forwarded-Proto` only at a proxy that strips client-supplied values and sets it itself. The Celery `worker` Procfile entry is declarative only: do not scale it until ET-D15-T04 supplies and verifies the production Redis/broker contract. No deployed-service, migration, static-serving, broker, or OAuth callback verification is claimed.
 
