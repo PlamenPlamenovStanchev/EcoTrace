@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load socialaccount %}
+{% load socialaccount static %}
 {% block title %}Sign in to EcoTrace{% endblock %}
 {% block content %}
   <section class="form-card">
@@ -28,7 +28,10 @@
         <p>Or continue with</p>
         <form method="post" action="{% provider_login_url 'google' process='login' next=next %}">
           {% csrf_token %}
-          <button class="button-secondary" type="submit">Continue with Google</button>
+          <button class="button-secondary google-sign-in-button" type="submit">
+            <img src="{% static 'images/google-g.svg' %}" alt="" aria-hidden="true" width="18" height="18">
+            <span>Sign in with Google</span>
+          </button>
         </form>
       </div>
     {% endif %}

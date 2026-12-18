@@ -59,6 +59,9 @@ input:disabled, textarea:disabled { background: #e9eeeb; color: #3e5149; cursor:
 .field-errors ul, .non-field-errors ul { margin: 0; padding-left: 1.25rem; }
 .alternative-login { border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; text-align: center; }
 .alternative-login p { color: var(--muted-ink); margin: 0 0 .75rem; }
+.google-sign-in-button { align-items: center; background: var(--surface); border-color: #747775; color: #1f1f1f; display: inline-flex; gap: .75rem; justify-content: center; min-height: 2.75rem; width: min(100%, 19rem); }
+.google-sign-in-button:hover { background: #f8fafd; color: #1f1f1f; }
+.google-sign-in-button img { display: block; flex: 0 0 auto; }
 .message-stack { margin-top: 1rem; }
 .message { border-left: 4px solid var(--leaf-green); padding: .75rem 1rem; background: var(--pale-mint); }
 .message-error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }

@@ -19,7 +19,7 @@ def test_enabled_google_login_action_is_visible_and_post_only(client):
     response = client.get(reverse('accounts:login'))
 
     assert response.status_code == 200
-    assert b'Continue with Google' in response.content
+    assert b'Sign in with Google' in response.content
     assert reverse('google_login') in response.content.decode()
     assert client.get(reverse('google_login')).status_code == 200
     assert client.post(reverse('google_login')).status_code == 302
